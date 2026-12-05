@@ -10,7 +10,7 @@ import os
 from .artifact import Artifact, DRAFT
 from .graph import DependencyGraph
 from .gate import ConfirmGate
-from .thread import Thread
+from .thread import Thread, Message
 from .timeline import TimelineIndex
 
 
@@ -39,6 +39,8 @@ class Episode:
             "id": self.id, "title": self.title,
             "artifacts": {aid: a.to_dict()
                           for aid, a in self.artifacts.items()},
+            "threads": {aid: t.to_list()
+                        for aid, t in self.threads.items()},
         }
 
     @classmethod
@@ -46,6 +48,10 @@ class Episode:
         ep = cls(d["id"], d["title"])
         for aid, ad in d.get("artifacts", {}).items():
             ep.add_artifact(Artifact.from_dict(ad))
+        for aid, msgs in d.get("threads", {}).items():
+            if aid in ep.threads:
+                ep.threads[aid].messages = [
+                    Message(m["who"], m["text"]) for m in msgs]
         return ep
 
 
