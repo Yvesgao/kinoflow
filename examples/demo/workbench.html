@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>KinoFlow 工作台原型 · 工件驱动的工作流</title>
+<title>KinoFlow 工作台原型 · 导演台 + 工件检视器</title>
 <style>
   :root{
     --bg:#f4f6f9; --card:#fff; --line:#e2e6ec; --text:#1f2430; --muted:#737b88;
@@ -20,16 +20,19 @@
   input,textarea,select{font-family:inherit;font-size:12px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
   input:focus,textarea:focus,select:focus{outline:none;border-color:var(--blue)}
   .app{max-width:1580px;margin:0 auto;padding:12px}
-  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;gap:12px;flex-wrap:wrap}
   header h1{font-size:16px;font-weight:600;margin:0}
   header .sub{color:var(--muted);font-size:12px;margin-left:10px}
+  .proj{display:flex;align-items:center;gap:8px}
+  .proj input{font-size:13px;font-weight:500;padding:5px 9px;width:230px}
+  .proj .ver{font-size:11px;color:var(--muted);background:var(--gray-bg);padding:3px 9px;border-radius:10px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
   .card>h2{font-size:13px;font-weight:600;margin:0;padding:9px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
   .hint{font-size:11px;color:var(--muted);font-weight:400}
 
-  /* 顶部工作流看板 */
   .board{padding:10px 12px;margin-bottom:9px}
-  .board-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px}
+  .board-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px;flex-wrap:wrap}
+  .board-title b{font-size:13px}
   .gate-inline{display:flex;align-items:center;gap:8px}
   .gate-inline .txt{font-size:11px;color:var(--muted)}
   .gate-inline .txt.bad{color:var(--amber)}
@@ -49,21 +52,28 @@
   .s-stale .dot{background:var(--amber)} .s-draft .dot{background:var(--gray)}
   .s-stale{background:var(--amber-bg)} .s-reviewing{background:var(--blue-bg)}
 
-  /* 主区：左辅助 + 右主体 */
-  .main{display:grid;grid-template-columns:220px minmax(0,1fr);gap:9px;align-items:stretch}
-  .side-left{display:flex;flex-direction:column;gap:9px}
-  .legend{font-size:11px;color:var(--muted);padding:2px 0}
-  .legend div{margin:3px 0;display:flex;align-items:center;gap:6px}
-  .log{font-family:Consolas,Monaco,monospace;font-size:10.5px;background:#111827;color:#d1d5db;border-radius:8px;padding:9px;height:290px;overflow-y:auto;line-height:1.7}
-  .log .t{color:#6b7280} .log .w{color:#fbbf24} .log .g{color:#34d399} .log .b{color:#60a5fa}
-  .kv{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line);font-size:11px}
-  .kv:last-child{border-bottom:none}
-  .kv span:last-child{color:var(--muted)}
+  .main{display:grid;grid-template-columns:330px minmax(0,1fr);gap:9px;align-items:stretch}
 
-  /* 主体：工件检视器（内含对话） */
-  .main-card{display:flex;flex-direction:column;min-height:565px}
-  .insp-layout{display:grid;grid-template-columns:minmax(0,1fr) 352px;flex:1;min-height:0}
-  .insp-body{overflow-y:auto;padding:11px 13px;border-right:1px solid var(--line)}
+  /* 左：导演台 */
+  .desk-card{display:flex;flex-direction:column;min-height:560px}
+  .chat-ctx{padding:7px 12px;border-bottom:1px solid var(--line);background:var(--blue-bg);font-size:11px;color:var(--blue);display:flex;align-items:center;gap:6px}
+  .chat-log{flex:1;min-height:300px;overflow-y:auto;padding:11px 12px}
+  .msg{margin-bottom:10px;font-size:12px}
+  .msg .who{font-weight:600;font-size:10px;margin-bottom:3px;display:flex;align-items:center;gap:5px}
+  .msg .who em{font-style:normal;font-weight:400;color:var(--muted)}
+  .msg.ai .who{color:var(--blue)} .msg.user .who{color:var(--green)}
+  .msg .bubble{background:var(--gray-bg);border-radius:7px;padding:7px 9px;line-height:1.6}
+  .msg.ai .bubble{background:var(--blue-bg)} .msg.user .bubble{background:var(--green-bg)}
+  .chat-foot{border-top:1px solid var(--line);padding:9px 11px}
+  .chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px}
+  .chip{font-size:10.5px;padding:3px 8px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--muted)}
+  .chip:hover{border-color:var(--blue);color:var(--blue)}
+  .chat-input{width:100%;resize:none;height:56px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:inherit;font-size:12px}
+  .chat-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+
+  /* 右：工件检视器 */
+  .insp-card{display:flex;flex-direction:column;min-height:560px}
+  .insp-body{flex:1;overflow-y:auto;padding:11px 13px}
   .art-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
   .art-head .big{font-size:14px;font-weight:600;flex:1}
   .state{font-size:10px;padding:2px 8px;border-radius:10px;white-space:nowrap;background:var(--gray-bg);color:var(--muted)}
@@ -98,30 +108,10 @@
   .subs-row input{width:100%;padding:4px 6px}
   .banner{padding:7px 10px;border-radius:7px;font-size:11px;margin-bottom:8px}
   .b-ok{background:var(--green-bg);color:var(--green)}
-
-  /* 对话区：属于当前工件 */
-  .chat-pane{display:flex;flex-direction:column;background:#fbfcfe;min-height:0}
-  .chat-ctx{padding:7px 12px;border-bottom:1px solid var(--line);background:var(--blue-bg);font-size:11px;color:var(--blue);display:flex;align-items:center;gap:6px}
-  .chat-log{flex:1;min-height:190px;overflow-y:auto;padding:11px 12px}
-  .msg{margin-bottom:10px;font-size:12px}
-  .msg .who{font-weight:600;font-size:10px;margin-bottom:3px;display:flex;align-items:center;gap:5px}
-  .msg .who em{font-style:normal;font-weight:400;color:var(--muted)}
-  .msg.ai .who{color:var(--blue)} .msg.user .who{color:var(--green)}
-  .msg .bubble{background:var(--gray-bg);border-radius:7px;padding:7px 9px;line-height:1.6}
-  .msg.ai .bubble{background:var(--blue-bg)} .msg.user .bubble{background:var(--green-bg)}
-  .chat-foot{border-top:1px solid var(--line);padding:9px 11px}
-  .chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px}
-  .chip{font-size:10.5px;padding:3px 8px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--muted)}
-  .chip:hover{border-color:var(--blue);color:var(--blue)}
-  .chat-input{width:100%;resize:none;height:42px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:inherit;font-size:12px}
-  .chat-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-
-  /* 时间轴（只在融合片工件里出现） */
   .timeline{position:relative;height:44px;border:1px solid var(--line);border-radius:7px;background:linear-gradient(90deg,#f8fafc,#eef2f7);margin-top:7px;cursor:pointer;overflow:hidden}
   .tl-seg{position:absolute;top:0;bottom:0;border-right:1px solid var(--line);display:flex;align-items:flex-end;padding:3px 6px;font-size:10px;color:var(--muted)}
   .pin{position:absolute;top:5px;width:11px;height:11px;background:var(--blue);border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 
-  /* 弹窗 */
   .popup{position:fixed;inset:0;background:rgba(17,24,39,.36);display:none;align-items:center;justify-content:center;z-index:10}
   .popup.show{display:flex}
   .popup .box{background:var(--card);border-radius:12px;padding:18px;width:460px;max-width:92vw;box-shadow:0 12px 40px rgba(0,0,0,.2)}
@@ -138,17 +128,20 @@
 <body>
 <div class="app">
   <header>
-    <div><h1>KinoFlow 工作台原型</h1><span class="sub">横向流程 · 纵向工件 · 每个工件自带 AI 对话与编辑面板</span></div>
-    <div style="display:flex;gap:6px">
+    <div><h1>KinoFlow 工作台原型</h1><span class="sub">导演台（左）· 工件检视器（右）· 每工件独立对话</span></div>
+    <div class="proj" style="cursor:pointer" onclick="select('project')" title="点击编辑项目工件">
+      <span class="hint">项目</span>
+      <input id="projName" value="魔道科普 · 第一集：火从哪里来" onclick="event.stopPropagation()">
+      <span class="ver" id="projVer">v3.0</span>
+      <button onclick="event.stopPropagation();saveProject()">改名</button>
       <button onclick="showOverflow()">演示：时长装不下</button>
-      <button onclick="reset()">重置演示</button>
+      <button onclick="reset()">重置</button>
     </div>
   </header>
 
-  <!-- 顶部：横纵工作流看板 -->
   <section class="board card">
     <div class="board-title">
-      <b>工作流 · 工件树 <span class="hint">横向 = 流程步骤，纵向 = 该步工件；点击工件切换主体面板</span></b>
+      <b>工作流 · 工件树 <span class="hint">横向 = 流程步骤，纵向 = 该步工件；点击工件在右侧编辑</span></b>
       <div class="gate-inline">
         <span class="txt" id="gateTxt"></span>
         <button id="mergeBtn" onclick="tryMerge()">重新融合</button>
@@ -158,51 +151,30 @@
   </section>
 
   <div class="main">
-    <!-- 左：状态与日志 -->
-    <div class="side-left">
-      <div class="card">
-        <h2>状态图例 <span class="hint">单机单人</span></h2>
-        <div class="body" style="padding:10px 12px">
-          <div class="legend"><span class="dot" style="background:var(--green)"></span>已定 · 下游可用</div>
-          <div class="legend"><span class="dot" style="background:var(--blue)"></span>修改中 · 正在编辑</div>
-          <div class="legend"><span class="dot" style="background:var(--amber)"></span>需重算 · 上游变了</div>
-          <div class="legend"><span class="dot" style="background:var(--gray)"></span>草稿 · 不可用</div>
-          <div style="margin-top:9px;border-top:1px solid var(--line);padding-top:7px">
-            <div class="kv"><span>项目</span><span>第一集 · 恒星的一生</span></div>
-            <div class="kv"><span>版本</span><span id="verTxt">v3 · 主版本</span></div>
-          </div>
+    <!-- 左：导演台 -->
+    <section class="card desk-card">
+      <h2>导演台 <span class="hint">人工讨论 · 每工件一条对话线程</span></h2>
+      <div class="chat-ctx">💬 正在讨论：<b id="ctxName">口播稿</b><span class="hint" id="ctxVer">v3.1</span></div>
+      <div class="chat-log" id="chat"></div>
+      <div class="chat-foot">
+        <div class="chips" id="chips"></div>
+        <textarea id="chatInput" class="chat-input" placeholder="对这个工件提要求，或直接讨论怎么改…"></textarea>
+        <div class="chat-actions">
+          <button class="primary" onclick="sendChat()">发送</button>
+          <button onclick="confirmCurrent()">确认工件</button>
+          <button onclick="recalc()">重新生成下游</button>
         </div>
       </div>
-      <div class="card" style="flex:1;display:flex;flex-direction:column">
-        <h2>依赖传播日志</h2>
-        <div class="body" style="padding:9px;flex:1"><div class="log" id="log"></div></div>
-      </div>
-    </div>
+    </section>
 
-    <!-- 主体：工件检视器 + 针对该工件的 AI 对话 -->
-    <section class="card main-card">
-      <h2>工件检视器 <span class="hint">左侧手工编辑 / 审听 / 预览，右侧只讨论当前工件</span></h2>
-      <div class="insp-layout">
-        <div class="insp-body" id="inspector"></div>
-        <div class="chat-pane">
-          <div class="chat-ctx">💬 正在讨论：<b id="ctxName">口播稿</b><span class="hint" id="ctxVer">v3.1</span></div>
-          <div class="chat-log" id="chat"></div>
-          <div class="chat-foot">
-            <div class="chips" id="chips"></div>
-            <textarea id="chatInput" class="chat-input" placeholder="对这个工件提修改要求…"></textarea>
-            <div class="chat-actions">
-              <button class="primary" onclick="sendChat()">发送</button>
-              <button onclick="speakAI()">AI 语音试听</button>
-              <button onclick="confirmCurrent()">确认工件</button>
-            </div>
-          </div>
-        </div>
-      </div>
+    <!-- 右：工件检视器 -->
+    <section class="card insp-card">
+      <h2>工件检视器 <span class="hint">手工编辑 / 审听 / 预览</span></h2>
+      <div class="insp-body" id="inspector"></div>
     </section>
   </div>
 </div>
 
-<!-- 环 B 弹窗 -->
 <div class="popup" id="popup" onclick="if(event.target==this)closePopup()">
   <div class="box">
     <h3>成片批注 → 关联工件</h3>
@@ -212,7 +184,6 @@
   </div>
 </div>
 
-<!-- 时长冲突弹窗 -->
 <div class="popup" id="overflow" onclick="if(event.target==this)closeOverflow()">
   <div class="box">
     <h3>硬约束冲突：装不下，先报数字</h3>
@@ -242,6 +213,7 @@ const STAGES=[
   {id:'S7',name:'封面发稿',items:['cover','meta']}
 ];
 const CTX_CHIPS={
+  project:['换个项目名','生成更吸引人的名称'],
   topic:['换个切入点','补充调研结论'],
   script:['改开场钩子','拆短长句'],
   vo_text:['改短第一句','核算字数时长','让 AI 润色'],
@@ -271,10 +243,8 @@ async function api(path,body){
 async function refresh(){
   S=await api('/api/state');
   renderAll();
-  const lg=document.getElementById('log');
-  if(lg){lg.innerHTML=(S.log||[]).join('<br>');lg.scrollTop=lg.scrollHeight;}
 }
-function renderAll(){renderBoard();renderChat();renderChips();renderGate();renderInspector();}
+function renderAll(){renderBoard();renderChat();renderChips();renderGate();renderInspector();renderProj();}
 function art(k){return S.artifacts.find(a=>a.id===k);}
 
 function renderBoard(){
@@ -293,7 +263,7 @@ function renderBoard(){
   });
 }
 function ico(k){
-  return {topic:'🔍',script:'📜',vo_text:'✍️',vo_audio:'🔊',subs:'💬',
+  return {project:'🏷️',topic:'🔍',script:'📜',vo_text:'✍️',vo_audio:'🔊',subs:'💬',
     anim1:'🎞️',anim2:'🎞️',anim3:'🎞️',bgm_catalog:'🎵',bgm_cue:'⏱️',
     bgm_mix:'🎚️',merged:'🎬',cover:'🖼️',meta:'🏷️'}[k]||'◻';
 }
@@ -321,17 +291,23 @@ function renderGate(){
   t.textContent=S.gate.ok?'确认门通过：全部已定，可生成发稿物料':'确认门拦截：'+S.gate.reason;
   t.className='txt'+(S.gate.ok?'':' bad');
 }
-
-function waveHTML(cls){
-  let h='<div class="wave '+cls+'">';
-  for(let i=0;i<42;i++){const v=7+((i*37)%23)*1.8;h+='<i style="height:'+v+'px"></i>';}
-  return h+'</div>';
+function renderProj(){
+  document.getElementById('projVer').textContent=S.project_version;
 }
 function renderInspector(){
   const k=selected,a=art(k),el=document.getElementById('inspector');
   let h='<div class="art-head"><span>'+ico(k)+'</span><span class="big">'+a.name+'</span><span class="state">'+LABEL[a.status]+'</span></div>';
   h+='<div class="meta-row">依赖：'+(a.deps.length?a.deps.map(d=>art(d).name).join('、'):'无')+'　|　被依赖：'
     +(S.artifacts.filter(x=>x.deps.includes(k)).map(x=>x.name).join('、')||'无')+'</div>';
+  if(k==='project'){
+    h+='<div class="panel"><h4>项目名称 · 客户确认选题后生成，可随时改</h4>'
+      +'<label>项目名称</label><input style="width:100%" id="projEdit" value="'+(a.content||'')+'">'
+      +'<div class="btnrow"><button class="primary" onclick="saveProject()">保存项目名</button>'
+      +'<button onclick="quick(\'生成更吸引人的名称\')">让 AI 生成候选名</button></div></div>';
+    h+='<div class="panel"><h4>项目版本规则</h4>'
+      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>主版本</span><span>跟随融合片（当前 v'+S.project_version.split('.')[0]+'）</span></div>'
+      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>小数点</span><span>融合前六工件次版本加权平均（当前 .'+S.project_version.split('.')[1]+'）</span></div></div>';
+  }
   if(a.kind==='text'||a.kind==='meta'){
     h+='<div class="panel"><h4>'+(a.kind==='meta'?'标题与描述 · 手工可改':'稿件编辑 · 手工可改')+'</h4>';
     if(a.kind==='meta'){
@@ -344,7 +320,7 @@ function renderInspector(){
     h+='<div class="btnrow"><button class="primary" onclick="saveText(\''+k+'\')">保存修改</button>'
       +'<button onclick="aiPolish(\''+k+'\')">让 AI 润色</button>'
       +(k==='vo_text'?'<button onclick="checkLength()">核算字数时长</button>':'')+'</div></div>';
-    if(k==='vo_text')h+='<div class="panel"><h4>字数双口径</h4><div class="kv"><span>含标点字符 ÷ 4.9</span><span>62 字 → 12.7s</span></div><div class="kv"><span>实测配音</span><span>61.2s（五段 DSP 后）</span></div></div>';
+    if(k==='vo_text')h+='<div class="panel"><h4>字数双口径</h4><div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>含标点字符 ÷ 4.9</span><span>62 字 → 12.7s</span></div><div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>实测配音</span><span>61.2s（五段 DSP 后）</span></div></div>';
   }
   if(a.kind==='audio'){
     h+='<div class="panel"><h4>审听口播音</h4>'+waveHTML('')
@@ -380,14 +356,16 @@ function renderInspector(){
       +'<div style="font-size:11px;color:var(--muted);margin-top:6px">逐秒扫描：前 95s 压在 −17~−20dB，96.0s 处硬起，1 秒内 +8.5dB</div>'
       +'<div class="btnrow"><button onclick="runRms()">重新扫描</button></div></div>';
     h+='<div class="panel"><h4>④ 卡点对齐 · startFrom = 爆发点 − 目标时刻</h4>'
-      +'<div class="kv"><span>硬起点</span><span>96.0s → +8.5dB</span></div>'
+      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>硬起点</span><span>96.0s → +8.5dB</span></div>'
       +'<label>目标时刻（画面高潮帧）：<b id="cueT">'+cueTarget.toFixed(1)+'s</b></label>'
       +'<input class="slider" type="range" min="60" max="85" step="0.1" value="'+cueTarget+'" oninput="moveCue(this.value)">'
-      +'<div class="kv"><span>startFrom</span><span id="cueStart">'+(96-cueTarget).toFixed(1)+'s</span></div>'
+      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>startFrom</span><span id="cueStart">'+(96-cueTarget).toFixed(1)+'s</span></div>'
       +'<div class="btnrow"><button class="primary" onclick="applyCue()">应用到混音</button></div></div>';
     h+='<div class="panel"><h4>⑤⑥ 混音曲线与实测验证</h4>'
-      +'<div class="kv"><span>起始音量</span><span>0.82</span></div><div class="kv"><span>人声 duck</span><span>0.31</span></div>'
-      +'<div class="kv"><span>段六再压</span><span>−25%</span></div><div class="kv"><span>末尾</span><span>2.6s 淡出</span></div>'
+      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>起始音量</span><span>0.82</span></div>'
+      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>人声 duck</span><span>0.31</span></div>'
+      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>段六再压</span><span>−25%</span></div>'
+      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>末尾</span><span>2.6s 淡出</span></div>'
       +'<div class="btnrow"><button onclick="verifyBgm()">实测验证</button></div></div>';
   }
   if(a.kind==='video'){
@@ -408,7 +386,7 @@ function renderInspector(){
   if(a.kind==='video')drawTimeline();
 }
 
-/* ---- 对话与操作：全部走真实内核 ---- */
+/* ---- 导演台：对话与操作走真实内核 ---- */
 async function sendChatWith(k,text){
   try{ await api('/api/action',{type:'chat',artifact:k,text:text}); await refresh(); }
   catch(e){ alert(e.message); }
@@ -418,7 +396,6 @@ async function sendChat(){
   el.value='';await sendChatWith(selected,t);
 }
 function quick(t){document.getElementById('chatInput').value=t;sendChat();}
-async function editVo(){await sendChatWith('vo_text','第一句太长，改短一点。');}
 async function confirmCurrent(){
   try{ await api('/api/action',{type:'confirm',artifact:selected}); await refresh(); }
   catch(e){ alert(e.message); }
@@ -458,10 +435,7 @@ function runRms(){alert('RMS 扫描完成：硬起点 96.0s，1 秒内 +8.5dB，
 function moveCue(v){cueTarget=parseFloat(v);
   document.getElementById('cueT').textContent=cueTarget.toFixed(1)+'s';
   document.getElementById('cueStart').textContent=(96-cueTarget).toFixed(1)+'s';}
-async function applyCue(){
-  await sendChatWith('bgm_cue','应用到混音');
-  cueTarget=Math.min(85,Math.max(60,cueTarget));
-}
+async function applyCue(){await sendChatWith('bgm_cue','应用到混音');}
 async function verifyBgm(){await sendChatWith(selected,'实测验证');}
 async function genCover(){
   try{ await api('/api/action',{type:'regen',artifact:'cover'}); await refresh(); }
@@ -473,6 +447,13 @@ async function tryMerge(){
   catch(e){ alert(e.message); }
 }
 async function speakAI(){await sendChatWith('vo_audio','试听');}
+async function saveProject(){
+  const el=document.getElementById('projEdit');
+  const name=(el?el.value:document.getElementById('projName').value).trim();
+  if(!name){alert('项目名不能为空');return;}
+  try{ await api('/api/action',{type:'save',artifact:'project',content:name}); await refresh(); }
+  catch(e){ alert(e.message); }
+}
 
 /* ---- 播放（纯 UI，不动状态） ---- */
 function stopPlay(){if(playTimer){clearInterval(playTimer);playTimer=null;}playPos=0;
@@ -513,7 +494,7 @@ function jumpTo(k){closePopup();select(k);}
 function select(k){selected=k;stopPlay();renderAll();}
 function closePopup(){document.getElementById('popup').classList.remove('show');}
 
-/* ---- 时长冲突演示（本地弹窗，体现"先报数字"纪律） ---- */
+/* ---- 时长冲突演示 ---- */
 function showOverflow(){document.getElementById('overflow').classList.add('show');}
 function closeOverflow(){document.getElementById('overflow').classList.remove('show');}
 function resolveOverflow(mode){
