@@ -85,6 +85,19 @@ class Workbench:
             art.status = CONFIRMED
             art.history = []
             self.episode.add_artifact(art)
+        # 种子历史版本：文件浏览器里能看到"重新生成"留下的旧版（最新在前）
+        for aid, hist in (
+            ("vo_text", [("v2", "人身上都有一团火。\n只是有人烧了一辈子，还是一根火柴。\n而有些人，能把这团火烧穿天顶。"),
+                         ("v1", "人身上都有一团火，生下来就烧。")]),
+            ("anim1", [("v3", "暗黑幻想，火星自人物掌心升起，固定镜头")]),
+            ("topic", [("v1", "选题想法：讲修仙世界的能量逻辑。")]),
+        ):
+            art = self.episode.artifacts[aid]
+            art.versions = [{"version": art.version, "content": art.content,
+                            "ts": "2026-12-05T20:00:00", "status": art.status}] + \
+                           [{"version": v, "content": c,
+                             "ts": "2026-12-04T18:20:00", "status": CONFIRMED}
+                            for v, c in hist]
         self.episode.timeline = TimelineIndex(
             [(0, 20, "anim1"), (20, 40, "anim2"), (40, 60, "anim3")],
             related_map={"default": ["vo_text", "vo_audio", "bgm_cue"]},
@@ -104,10 +117,13 @@ class Workbench:
                  "status": a.status, "version": a.version,
                  "deps": a.deps}
                 for a in self.episode.artifacts.values()]
-        by_id = {a["id"]: a for a in arts}
+        arts_by_id = {x["id"]: x for x in arts}
         for a in self.episode.artifacts.values():
-            if a.kind in ("text", "meta"):
-                by_id[a.id]["content"] = a.content
+            arts_by_id[a.id]["versions"] = [
+                {"version": v["version"], "ts": v["ts"],
+                 "status": v["status"],
+                 "content": v["content"] if a.kind in ("text", "meta") else ""}
+                for v in a.versions]
         threads = {aid: t.to_list()
                    for aid, t in self.episode.threads.items()}
         return {"artifacts": arts, "threads": threads,
