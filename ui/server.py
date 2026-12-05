@@ -77,42 +77,83 @@ STATE_CHANGING = {"edit_text", "regen_audio", "regen_anim", "regen_subs",
                   "regen_cover", "select_bgm", "move_cue", "apply_mix"}
 
 
+def build_episode(ep_id, title, topic_content, confirmed=True):
+    """建一个集的工件树。选题+脚本确认后集即存在。"""
+    ep = Episode(ep_id, title)
+    for aid, name, kind, deps, ver, content in SEED:
+        content = content if aid != "topic" else topic_content
+        art = Artifact(aid, name, kind, deps, content, ver)
+        art.status = CONFIRMED if confirmed else DRAFT
+        art.history = []
+        ep.add_artifact(art)
+    # 种子历史版本：文件浏览器里能看到"重新生成"留下的旧版（最新在前）
+    for aid, hist in (
+        ("vo_text", [("v2", "人身上都有一团火。\n只是有人烧了一辈子，还是一根火柴。\n而有些人，能把这团火烧穿天顶。"),
+                     ("v1", "人身上都有一团火，生下来就烧。")]),
+        ("anim1", [("v3", "暗黑幻想，火星自人物掌心升起，固定镜头")]),
+        ("topic", [("v1", "选题想法：讲修仙世界的能量逻辑。")]),
+    ):
+        art = ep.artifacts[aid]
+        art.versions = [{"version": art.version, "content": art.content,
+                        "ts": "2026-12-05T20:00:00", "status": art.status}] + \
+                       [{"version": v, "content": c,
+                         "ts": "2026-12-04T18:20:00", "status": CONFIRMED}
+                        for v, c in hist]
+    ep.timeline = TimelineIndex(
+        [(0, 20, "anim1"), (20, 40, "anim2"), (40, 60, "anim3")],
+        related_map={"default": ["vo_text", "vo_audio", "bgm_cue"]},
+    )
+    for aid in ep.artifacts:
+        ep.thread(aid).say(
+            "AI", "这是「%s」的独立对话。你在这里提的要求只作用于这个工件。"
+            % ep.artifacts[aid].name)
+    return ep
+
+
 class Workbench:
     def __init__(self):
-        self.episode = Episode("EP01", "恒星的一生")
-        for aid, name, kind, deps, ver, content in SEED:
-            art = Artifact(aid, name, kind, deps, content, ver)
-            art.status = CONFIRMED
-            art.history = []
-            self.episode.add_artifact(art)
-        # 种子历史版本：文件浏览器里能看到"重新生成"留下的旧版（最新在前）
-        for aid, hist in (
-            ("vo_text", [("v2", "人身上都有一团火。\n只是有人烧了一辈子，还是一根火柴。\n而有些人，能把这团火烧穿天顶。"),
-                         ("v1", "人身上都有一团火，生下来就烧。")]),
-            ("anim1", [("v3", "暗黑幻想，火星自人物掌心升起，固定镜头")]),
-            ("topic", [("v1", "选题想法：讲修仙世界的能量逻辑。")]),
-        ):
-            art = self.episode.artifacts[aid]
-            art.versions = [{"version": art.version, "content": art.content,
-                            "ts": "2026-12-05T20:00:00", "status": art.status}] + \
-                           [{"version": v, "content": c,
-                             "ts": "2026-12-04T18:20:00", "status": CONFIRMED}
-                            for v, c in hist]
-        self.episode.timeline = TimelineIndex(
-            [(0, 20, "anim1"), (20, 40, "anim2"), (40, 60, "anim3")],
-            related_map={"default": ["vo_text", "vo_audio", "bgm_cue"]},
-        )
+        # 项目管理器：系列 → 季 → 集。选题+脚本确认后集即存在。
+        self.project_tree = {
+            "series": "魔道科普",
+            "season": "第一季",
+            "episodes": [
+                {"id": "EP01", "title": "火从哪里来",
+                 "stage": "选题·脚本已定稿，口播稿 v3"},
+                {"id": "EP02", "title": "火怎么分三六九等",
+                 "stage": "选题·脚本已定稿，口播稿 v1"},
+            ],
+        }
+        self.episodes = {
+            "EP01": build_episode("EP01", "火从哪里来",
+                                 "选题想法：从魔道内部视角讲修仙世界的能量逻辑。"
+                                 "差异化：科普「火」如何决定境界。"),
+            "EP02": build_episode("EP02", "火怎么分三六九等",
+                                  "选题想法：修仙世界的火为什么有高下之分。"
+                                  "差异化：从「资源」角度讲境界差异。"),
+        }
+        self.current = "EP01"
         self.router = IntentRouter()
         self.llm = LLMAdapter()
         self.ledger = Ledger()
         self.log = []
-        for aid in self.episode.artifacts:
-            self.episode.thread(aid).say(
-                "AI", "这是「%s」的独立对话。你在这里提的要求只作用于这个工件。"
-                % self.episode.artifacts[aid].name)
+
+    @property
+    def episode(self):
+        return self.episodes[self.current]
+
+    def switch_episode(self, ep_id):
+        if ep_id not in self.episodes:
+            return False
+        self.current = ep_id
+        self.log.append("切换到 %s · %s" % (ep_id,
+                                          self.episodes[ep_id].title))
+        return True
 
     # ---- 状态 ----
-    def state(self):
+    def state(self, ep_id=None):
+        if ep_id and self.switch_episode(ep_id):
+            pass
+        ep = self.episode
         arts = [{"id": a.id, "name": a.name, "kind": a.kind,
                  "status": a.status, "version": a.version,
                  "deps": a.deps}
@@ -127,10 +168,13 @@ class Workbench:
         threads = {aid: t.to_list()
                    for aid, t in self.episode.threads.items()}
         return {"artifacts": arts, "threads": threads,
-                "gate": {"ok": self.episode.gate.can_merge(),
-                         "reason": self.episode.gate.block_reason()},
+                "gate": {"ok": ep.gate.can_merge(),
+                         "reason": ep.gate.block_reason()},
                 "project_version": self.project_version(),
-                "log": self.log[-40:]}
+                "log": self.log[-40:],
+                "project": dict(self.project_tree,
+                               current=self.current,
+                               title=ep.title)}
 
     def project_version(self):
         """项目版本：主版本跟随融合片；小数点 = 融合前六工件（口播稿/口播音/
@@ -277,8 +321,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path == "/api/state":
-            self._send(200, self.bench.state())
+        if self.path.startswith("/api/state"):
+            from urllib.parse import urlparse, parse_qs
+            q = parse_qs(urlparse(self.path).query)
+            ep = q.get("episode", [None])[0]
+            self._send(200, self.bench.state(ep))
             return
         if self.path in ("/", "/workbench.html"):
             with open(HTML, "rb") as f:
@@ -301,6 +348,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self._send(400, {"error": "请求体解析失败：%s" % e})
             return
+        ep = body.get("episode")
         if body.get("type") == "pin":
             code, payload = self.bench.do_pin(body)
         else:
