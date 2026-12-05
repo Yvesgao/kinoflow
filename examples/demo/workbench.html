@@ -233,7 +233,7 @@
 <script>
 const LABEL={confirmed:'已定',reviewing:'修改中',stale:'需重算',draft:'草稿'};
 const STAGES=[
-  {id:'S1',name:'调研立项',items:['research','script']},
+  {id:'S1',name:'选题立项',items:['topic','script']},
   {id:'S2',name:'口播稿',items:['vo_text']},
   {id:'S3',name:'口播音 / 字幕',items:['vo_audio','subs']},
   {id:'S4',name:'动画分段',items:['anim1','anim2','anim3']},
@@ -242,7 +242,7 @@ const STAGES=[
   {id:'S7',name:'封面发稿',items:['cover','meta']}
 ];
 const CTX_CHIPS={
-  research:['换个切入点','补充风险边界'],
+  topic:['换个切入点','补充调研结论'],
   script:['改开场钩子','拆短长句'],
   vo_text:['改短第一句','核算字数时长','让 AI 润色'],
   vo_audio:['换音色','重生成语音','试听'],
@@ -293,7 +293,7 @@ function renderBoard(){
   });
 }
 function ico(k){
-  return {research:'🔍',script:'📜',vo_text:'✍️',vo_audio:'🔊',subs:'💬',
+  return {topic:'🔍',script:'📜',vo_text:'✍️',vo_audio:'🔊',subs:'💬',
     anim1:'🎞️',anim2:'🎞️',anim3:'🎞️',bgm_catalog:'🎵',bgm_cue:'⏱️',
     bgm_mix:'🎚️',merged:'🎬',cover:'🖼️',meta:'🏷️'}[k]||'◻';
 }
