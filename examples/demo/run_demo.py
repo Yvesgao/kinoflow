@@ -32,6 +32,8 @@ def log(msg, kind=""):
 def build_episode():
     ep = Episode("EP01", "恒星的一生")
     defs = [
+        ("project", "项目名称", "meta", [], "v1",
+         "魔道科普 · 第一集：火从哪里来"),
         ("topic", "选题", "text", [], "v2",
          "选题想法：从魔道内部视角讲修仙世界的能量逻辑。\nAI 调研结论：差异化在科普「火」如何决定境界。"),
         ("script", "脚本", "text", ["topic"], "v6",
