@@ -22,6 +22,8 @@ from core.gate import ConfirmGate
 from core.thread import IntentRouter, Thread
 from core.timeline import TimelineIndex
 from core.project import Episode
+from core.llm import LLMAdapter, LLMConfigError, LLMCallError, build_messages
+from core.ledger import Ledger
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HTML = os.path.join(ROOT, "examples", "demo", "workbench.html")
@@ -86,6 +88,8 @@ class Workbench:
             related_map={"default": ["vo_text", "vo_audio", "bgm_cue"]},
         )
         self.router = IntentRouter()
+        self.llm = LLMAdapter()
+        self.ledger = Ledger()
         self.log = []
         for aid in self.episode.artifacts:
             self.episode.thread(aid).say(
@@ -138,7 +142,11 @@ class Workbench:
                 return self._exec(action, art_id)
             if action in STATE_CHANGING:
                 self._mutate(art_id)
-            t.say("AI", self._reply(action, art_id, params))
+            if action == "ask_llm":
+                reply = self._llm_reply(text, art_id)
+            else:
+                reply = self._reply(action, art_id, params)
+            t.say("AI", reply)
             self.log.append("%s 对话 → %s" % (art_id, action))
             return 200, self.state()
 
@@ -183,6 +191,22 @@ class Workbench:
             else:
                 self.log.append("已重算 %d 个工件" % len(done))
         return 200, self.state()
+
+    def _llm_reply(self, text, art_id):
+        """规则未命中的创意请求 → 云端 LLM；未配置或失败都如实回报。"""
+        art = self.episode.artifacts[art_id]
+        try:
+            out = self.llm.chat(build_messages(
+                text, art.name, art.content))
+        except (LLMConfigError, LLMCallError) as e:
+            self.ledger.record("chat:%s" % art_id, 0, 0, 0.0,
+                              False, note=str(e)[:120])
+            self.log.append("LLM 调用失败：%s" % str(e)[:60])
+            return "云端 LLM 不可用：%s。你可以直接在左侧手工修改。" % e
+        self.ledger.record("chat:%s" % art_id, out["prompt_chars"],
+                          out["completion_chars"], out["cost"], True)
+        self.log.append("LLM 调用完成 · 费用 ¥%.4f" % out["cost"])
+        return out["text"]
 
     def do_pin(self, body):
         sec = float(body.get("seconds", 0))
