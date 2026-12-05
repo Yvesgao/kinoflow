@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>KinoFlow 工作台原型 · 文件浏览器 + 导演台 + 检视器</title>
+<title>KinoFlow 工作台原型 · 文件浏览器 + 工件检视器（AI 内置）</title>
 <style>
   :root{
     --bg:#f4f6f9; --card:#fff; --line:#e2e6ec; --text:#1f2430; --muted:#737b88;
@@ -30,6 +30,15 @@
   .card>h2{font-size:13px;font-weight:600;margin:0;padding:9px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
   .hint{font-size:11px;color:var(--muted);font-weight:400}
 
+  .proj-nav{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;margin-bottom:9px;gap:10px;flex-wrap:wrap}
+  .pn-left{display:flex;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap}
+  .pn-series b{font-size:13px}
+  .pn-sep{color:var(--gray)}
+  .pn-eps{display:flex;gap:6px;flex-wrap:wrap}
+  .ep-tab{padding:4px 11px;border:1px solid var(--line);border-radius:14px;cursor:pointer;font-size:12px;background:var(--card);color:var(--muted)}
+  .ep-tab:hover{border-color:var(--blue);color:var(--blue)}
+  .ep-tab.on{border-color:var(--blue);background:var(--blue-bg);color:var(--blue);font-weight:500}
+  .pn-right .hint{font-size:11px}
   .board{padding:10px 12px;margin-bottom:9px}
   .board-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px;flex-wrap:wrap}
   .board-title b{font-size:13px}
@@ -52,11 +61,11 @@
   .s-stale .dot{background:var(--amber)} .s-draft .dot{background:var(--gray)}
   .s-stale{background:var(--amber-bg)} .s-reviewing{background:var(--blue-bg)}
 
-  /* 三栏主区 */
-  .main{display:grid;grid-template-columns:300px 350px minmax(0,1fr);gap:9px;align-items:stretch}
+  /* 主区：文件浏览器 + 检视器（AI 内置） */
+  .main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:9px;align-items:stretch}
 
   /* 左：文件浏览器 */
-  .files-card{display:flex;flex-direction:column;min-height:600px}
+  .files-card{display:flex;flex-direction:column;min-height:620px}
   .files-body{flex:1;overflow-y:auto;padding:8px 10px}
   .grp{margin-bottom:10px}
   .grp-head{display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;background:var(--gray-bg);margin-bottom:5px;font-size:11px}
@@ -69,13 +78,15 @@
   .fnode.latest{border-left:3px solid var(--green)}
   .fnode .badge{font-size:9px;color:var(--green);font-weight:600}
 
-  /* 中：导演台 */
-  .desk-card{display:flex;flex-direction:column;min-height:600px}
-  .chat-ctx{padding:7px 12px;border-bottom:1px solid var(--line);background:var(--blue-bg);font-size:11px;color:var(--blue)}
-  .chat-log{flex:1;min-height:280px;overflow-y:auto;padding:11px 12px}
+  /* 右：检视器 = 编辑区 + AI 对话区（同一工件） */
+  .insp-card{display:flex;flex-direction:column;min-height:620px}
+  .insp-split{display:grid;grid-template-columns:minmax(0,1fr) 330px;flex:1;min-height:0}
+  .insp-body{overflow-y:auto;padding:11px 13px;border-right:1px solid var(--line)}
+  .chat-pane{display:flex;flex-direction:column;background:#fbfcfe;min-height:0}
+  .chat-ctx{padding:8px 12px;border-bottom:1px solid var(--line);background:var(--blue-bg);font-size:11px;color:var(--blue)}
+  .chat-log{flex:1;min-height:240px;overflow-y:auto;padding:11px 12px}
   .msg{margin-bottom:10px;font-size:12px}
-  .msg .who{font-weight:600;font-size:10px;margin-bottom:3px;display:flex;align-items:center;gap:5px}
-  .msg .who em{font-style:normal;font-weight:400;color:var(--muted)}
+  .msg .who{font-weight:600;font-size:10px;margin-bottom:3px}
   .msg.ai .who{color:var(--blue)} .msg.user .who{color:var(--green)}
   .msg .bubble{background:var(--gray-bg);border-radius:7px;padding:7px 9px;line-height:1.6}
   .msg.ai .bubble{background:var(--blue-bg)} .msg.user .bubble{background:var(--green-bg)}
@@ -86,9 +97,6 @@
   .chat-input{width:100%;resize:none;height:64px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:inherit;font-size:12px}
   .chat-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 
-  /* 右：工件检视器 */
-  .insp-card{display:flex;flex-direction:column;min-height:600px}
-  .insp-body{flex:1;overflow-y:auto;padding:11px 13px}
   .art-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
   .art-head .big{font-size:14px;font-weight:600;flex:1}
   .state{font-size:10px;padding:2px 8px;border-radius:10px;white-space:nowrap;background:var(--gray-bg);color:var(--muted)}
@@ -144,7 +152,7 @@
 <body>
 <div class="app">
   <header>
-    <div><h1>KinoFlow 工作台原型</h1><span class="sub">文件浏览器（左）· 导演台（中）· 工件检视器（右）</span></div>
+    <div><h1>KinoFlow 工作台原型</h1><span class="sub">文件浏览器（左）· 工件检视器（右 · AI 对话内置，一对一）</span></div>
     <div class="proj" style="cursor:pointer" onclick="selectArtifact('project','v1')" title="点击编辑项目工件">
       <span class="hint">项目</span>
       <input id="projName" value="魔道科普 · 第一集：火从哪里来" onclick="event.stopPropagation()">
@@ -153,6 +161,20 @@
       <button onclick="reset()">重置</button>
     </div>
   </header>
+
+  <!-- 项目管理器：系列 → 季 → 集 -->
+  <section class="card proj-nav">
+    <div class="pn-left">
+      <span class="pn-series">📁 <b id="pnSeries"></b></span>
+      <span class="pn-sep">›</span>
+      <span class="pn-season" id="pnSeason"></span>
+      <span class="pn-sep">›</span>
+      <span class="pn-eps" id="pnEps"></span>
+    </div>
+    <div class="pn-right">
+      <span class="hint" id="pnStage"></span>
+    </div>
+  </section>
 
   <section class="board card">
     <div class="board-title">
@@ -172,26 +194,25 @@
       <div class="files-body" id="files"></div>
     </section>
 
-    <!-- 中：导演台 -->
-    <section class="card desk-card">
-      <h2>导演台 <span class="hint">人工讨论</span></h2>
-      <div class="chat-ctx" id="chatCtx">💬 正在讨论：<b>口播稿</b> · v3</div>
-      <div class="chat-log" id="chat"></div>
-      <div class="chat-foot">
-        <div class="chips" id="chips"></div>
-        <textarea id="chatInput" class="chat-input" placeholder="对这个工件提要求，或直接讨论怎么改…"></textarea>
-        <div class="chat-actions">
-          <button class="primary" onclick="sendChat()">发送</button>
-          <button onclick="confirmCurrent()">确认工件</button>
-          <button onclick="recalc()">重新生成下游</button>
+    <!-- 右：工件检视器（编辑区 + AI 对话区，同一工件） -->
+    <section class="card insp-card">
+      <h2>工件检视器 <span class="hint">左半：手工编辑 / 审听 / 预览 · 右半：与这个工件的 AI 对话</span></h2>
+      <div class="insp-split">
+        <div class="insp-body" id="inspector"></div>
+        <div class="chat-pane">
+          <div class="chat-ctx" id="chatCtx">💬 与「口播稿」的 AI 对话</div>
+          <div class="chat-log" id="chat"></div>
+          <div class="chat-foot">
+            <div class="chips" id="chips"></div>
+            <textarea id="chatInput" class="chat-input" placeholder="对当前工件提修改要求，AI 直接改它…"></textarea>
+            <div class="chat-actions">
+              <button class="primary" onclick="sendChat()">发送</button>
+              <button onclick="confirmCurrent()">确认工件</button>
+              <button onclick="recalc()">重新生成下游</button>
+            </div>
+          </div>
         </div>
       </div>
-    </section>
-
-    <!-- 右：工件检视器 -->
-    <section class="card insp-card">
-      <h2>工件检视器 <span class="hint">手工编辑 / 审听 / 预览</span></h2>
-      <div class="insp-body" id="inspector"></div>
     </section>
   </div>
 </div>
@@ -263,11 +284,34 @@ async function api(path,body){
   return data;
 }
 async function refresh(){
-  S=await api('/api/state');
+  S=await api('/api/state?episode='+encodeURIComponent(S?S.project.current:'EP01'));
   if(!selVersion)selVersion=(art(selArtifact).versions[0]||{}).version||null;
   renderAll();
 }
-function renderAll(){renderBoard();renderFiles();renderChat();renderChips();renderGate();renderInspector();renderProj();}
+function renderAll(){renderProjectNav();renderBoard();renderFiles();renderChat();renderChips();renderGate();renderInspector();renderProj();}
+
+/* ---- 项目管理器：系列 → 季 → 集 ---- */
+function renderProjectNav(){
+  const p=S.project;
+  document.getElementById('pnSeries').textContent=p.series;
+  document.getElementById('pnSeason').textContent=p.season;
+  const box=document.getElementById('pnEps');box.innerHTML='';
+  p.episodes.forEach(e=>{
+    const t=document.createElement('span');
+    t.className='ep-tab'+(e.id===p.current?' on':'');
+    t.textContent='第'+e.id.slice(2)+'集 · '+e.title;
+    t.title=e.stage;
+    t.setAttribute('onclick','switchEpisode(\''+e.id+'\')');
+    box.appendChild(t);
+  });
+  const cur=p.episodes.find(e=>e.id===p.current);
+  document.getElementById('pnStage').textContent=cur?('当前：'+cur.stage):'';
+}
+function switchEpisode(epId){
+  if(S.project.current===epId)return;
+  selArtifact='vo_text';selVersion=null;pinned=false;stopPlay();
+  refresh();
+}
 function art(k){return S.artifacts.find(a=>a.id===k);}
 function ver(k,v){return (art(k).versions||[]).find(x=>x.version===v);}
 
@@ -291,7 +335,6 @@ function ico(k){
     bgm_mix:'🎚️',merged:'🎬',cover:'🖼️',meta:'🏷️'}[k]||'◻';
 }
 
-/* ---- 文件浏览器：按工件分组，版本文件最新置顶 ---- */
 function renderFiles(){
   const el=document.getElementById('files');el.innerHTML='';
   STAGES.forEach(st=>{
@@ -317,11 +360,11 @@ function renderChat(){
   const el=document.getElementById('chat');el.innerHTML='';
   (S.threads[selArtifact]||[]).forEach(m=>{
     const e=document.createElement('div');e.className='msg '+(m.who==='AI'?'ai':'user');
-    e.innerHTML='<div class="who">'+m.who+' <em>· '+art(selArtifact).name+'</em></div><div class="bubble">'+m.text+'</div>';
+    e.innerHTML='<div class="who">'+m.who+'</div><div class="bubble">'+m.text+'</div>';
     el.appendChild(e);
   });
   el.scrollTop=el.scrollHeight;
-  document.getElementById('chatCtx').innerHTML='💬 正在讨论：<b>'+art(selArtifact).name+'</b> · '+(selVersion||'');
+  document.getElementById('chatCtx').innerHTML='💬 与「'+art(selArtifact).name+'」（'+selVersion+'）的 AI 对话 · 一一对应';
 }
 function renderChips(){
   const el=document.getElementById('chips');el.innerHTML='';
@@ -355,14 +398,14 @@ function renderInspector(){
     h+='<div class="panel"><h4>项目名称 · 客户确认选题后生成，可随时改</h4>'
       +'<label>项目名称（编辑后保存即成新版本，置顶到文件浏览器）</label>'
       +'<textarea class="ta" id="txtArea">'+v.content+'</textarea>'
-      +'<div class="btnrow"><button class="primary" onclick="saveText(\'project\')">保存为项目名 v'+(parseInt(a.version.slice(1))+1)+'</button>'
+      +'<div class="btnrow"><button class="primary" onclick="saveText(\'project\')">保存为项目名</button>'
       +'<button onclick="quick(\'生成更吸引人的名称\')">让 AI 生成候选名</button></div></div>';
     return;
   }
   h+='<div class="meta-row">依赖：'+(a.deps.length?a.deps.map(d=>art(d).name).join('、'):'无')+'　|　被依赖：'
     +(S.artifacts.filter(x=>x.deps.includes(k)).map(x=>x.name).join('、')||'无')+'</div>';
   if(a.kind==='text'||a.kind==='meta'){
-    h+='<div class="panel"><h4>'+(a.kind==='meta'?'稿件编辑 · 手工可改':'稿件编辑 · 手工可改')+'</h4>';
+    h+='<div class="panel"><h4>稿件编辑 · 手工可改（AI 对话在右侧，直接说要求即可）</h4>';
     h+='<textarea class="ta" id="txtArea">'+v.content+'</textarea>';
     h+='<div style="font-size:11px;color:var(--muted);margin-top:4px">编辑后点「保存修改」：小改折叠次版本、大改升主版本、拿不准弹窗问你；新版本置顶到文件浏览器</div>';
     h+='<div class="btnrow"><button class="primary" onclick="saveText(\''+k+'\')">保存修改</button>'
@@ -390,7 +433,7 @@ function renderInspector(){
       +'<div class="progress"><div id="playBar"></div></div>'
       +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\''+a.name+'\')">播放</button>'
       +'<button onclick="regenAnim(\''+k+'\')">重新生成这段</button></div>'
-      +'<label>修改提示词</label><textarea class="ta" id="animPrompt" style="min-height:54px">暗黑幻想，火星自人物掌心升起，缓慢推镜，冷暖对撞</textarea>'
+      +'<label>修改提示词（也可在右侧对 AI 说）</label><textarea class="ta" id="animPrompt" style="min-height:54px">暗黑幻想，火星自人物掌心升起，缓慢推镜，冷暖对撞</textarea>'
       +'<label>风格</label><select style="width:100%"><option>暗黑幻想 / 2.5D plate</option><option>水墨</option><option>写实纪录片</option></select>'
       +'<label>运镜</label><select style="width:100%"><option>缓慢推近</option><option>环绕</option><option>固定</option></select></div>';
   }
@@ -434,7 +477,7 @@ function renderInspector(){
   if(a.kind==='video')drawTimeline();
 }
 
-/* ---- 导演台：对话与操作走真实内核 ---- */
+/* ---- 操作：全部走真实内核 ---- */
 function selectArtifact(k,v){
   selArtifact=k;
   if(v)selVersion=v;
@@ -509,7 +552,6 @@ async function saveProject(){
   catch(e){ alert(e.message); }
 }
 
-/* ---- 播放 ---- */
 function stopPlay(){if(playTimer){clearInterval(playTimer);playTimer=null;}playPos=0;
   const b=document.getElementById('playBtn');if(b)b.textContent='播放';
   const p=document.getElementById('previewStage');if(p)p.classList.remove('playing');}
@@ -524,7 +566,6 @@ function togglePlay(label){
   },90);
 }
 
-/* ---- 环 B ---- */
 function drawTimeline(){
   const tl=document.getElementById('timeline');if(!tl)return;tl.innerHTML='';
   [['动画段1',0,20],['动画段2',20,40],['动画段3',40,60],['配乐 96s 硬起',60,99]].forEach(s=>{
