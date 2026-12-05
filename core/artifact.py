@@ -126,8 +126,10 @@ class Artifact:
             )
         self.content = new_content
         if decision == "minor":
-            major, minor = self.version.lstrip("v").split(".")
-            self.version = "v%s.%d" % (major, int(minor) + 1)
+            parts = self.version.lstrip("v").split(".")
+            major = parts[0]
+            minor = int(parts[1]) if len(parts) > 1 else 0
+            self.version = "v%s.%d" % (major, minor + 1)
         else:
             self.version = "v%d" % (int(self.version.lstrip("v")) + 1)
         self.status = REVIEWING
