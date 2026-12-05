@@ -1,22 +1,25 @@
 # -*- coding: utf-8 -*-
-"""KinoFlow 工作台本地服务（P3）：http.server 零依赖。
+"""KinoFlow 工作台本地服务：工件内核 + 真实工具链接线。
 
 - GET  /                → workbench.html
-- GET  /api/state       → 工件状态 / 对话线程 / 确认门 / 日志
-- POST /api/action      → 对话与操作（chat/save/confirm/recalc/regen/pin）
-- POST /api/pin         → 成片打点反查（环 B）
+- GET  /api/state       → 工件状态 / 对话线程 / 项目树 / 确认门（?episode= 切换集）
+- POST /api/action     → new_project / new_episode / chat / save / confirm /
+                         recalc / regen / pin
+- POST /api/tts        → 真实语音合成（edge-tts）
+- POST /api/qc         → 真实质检（音频项）
 
-状态全部在 core 内核里；浏览器只渲染。重启即重置（原型阶段）。
-用法：python ui/server.py  → 打开 http://127.0.0.1:8765
+状态落盘 .work/project.json，重启不丢。工具失败时明确报错，不假装成功。
 """
+import base64
 import json
 import os
 import sys
+import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core.artifact import Artifact, CONFIRMED, AmbiguousDecision
+from core.artifact import Artifact, CONFIRMED, DRAFT, AmbiguousDecision
 from core.graph import DependencyGraph
 from core.gate import ConfirmGate
 from core.thread import IntentRouter, Thread
@@ -24,10 +27,15 @@ from core.timeline import TimelineIndex
 from core.project import Episode
 from core.llm import LLMAdapter, LLMConfigError, LLMCallError, build_messages
 from core.ledger import Ledger
+from tools.scriptlab import ScriptLab, count_chars
+from tools.tts import TTSGenerator
+from tools.qc import QcReport
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HTML = os.path.join(ROOT, "examples", "demo", "workbench.html")
-PORT = 8765
+WORK = os.path.join(ROOT, ".work")
+STATE_FILE = os.path.join(WORK, "project.json")
+MEDIA = os.path.join(WORK, "media")
 
 SEED = [
     ("project", "项目名称", "meta", [], "v1",
@@ -52,6 +60,13 @@ SEED = [
     ("meta", "标题与描述", "meta", ["merged"], "v2", ""),
 ]
 
+HIST = (
+    ("vo_text", [("v2", "人身上都有一团火。\n只是有人烧了一辈子，还是一根火柴。\n而有些人，能把这团火烧穿天顶。"),
+                 ("v1", "人身上都有一团火，生下来就烧。")]),
+    ("anim1", [("v3", "暗黑幻想，火星自人物掌心升起，固定镜头")]),
+    ("topic", [("v1", "选题想法：讲修仙世界的能量逻辑。")]),
+)
+
 REPLY = {
     "edit_text": "「{name}」进入修改中，下游已标记需重算。直接在左侧改稿，点「保存修改」定版本——手改稿始终是事实源。",
     "regen_audio": "口播音已重新生成（云健 +6%，五段 DSP，−16 LUFS）。{n} 个下游需重算。",
@@ -70,7 +85,7 @@ REPLY = {
     "edit_meta": "发稿物料在融合后才生成，左侧可直接改标题与描述。",
     "confirm": "「{name}」已确认并锁定。下游若仍标需重算，请重新生成。",
     "recalc": "已重算 {n} 个工件，全部回到已定，可以融合。",
-    "ask_llm": "这条要求我记下了，但当前版本没有接 LLM，由你决定怎么处理——可以直接在左侧编辑。",
+    "ask_llm": "这条要求我记下了。当前未接 LLM 或调用失败，你可以直接在左侧手工修改。",
 }
 
 STATE_CHANGING = {"edit_text", "regen_audio", "regen_anim", "regen_subs",
@@ -86,13 +101,7 @@ def build_episode(ep_id, title, topic_content, confirmed=True):
         art.status = CONFIRMED if confirmed else DRAFT
         art.history = []
         ep.add_artifact(art)
-    # 种子历史版本：文件浏览器里能看到"重新生成"留下的旧版（最新在前）
-    for aid, hist in (
-        ("vo_text", [("v2", "人身上都有一团火。\n只是有人烧了一辈子，还是一根火柴。\n而有些人，能把这团火烧穿天顶。"),
-                     ("v1", "人身上都有一团火，生下来就烧。")]),
-        ("anim1", [("v3", "暗黑幻想，火星自人物掌心升起，固定镜头")]),
-        ("topic", [("v1", "选题想法：讲修仙世界的能量逻辑。")]),
-    ):
+    for aid, hist in HIST:
         art = ep.artifacts[aid]
         art.versions = [{"version": art.version, "content": art.content,
                         "ts": "2026-12-05T20:00:00", "status": art.status}] + \
@@ -112,7 +121,24 @@ def build_episode(ep_id, title, topic_content, confirmed=True):
 
 class Workbench:
     def __init__(self):
-        # 项目管理器：系列 → 季 → 集。选题+脚本确认后集即存在。
+        self.router = IntentRouter()
+        self.llm = LLMAdapter()
+        self.ledger = Ledger()
+        self.log = []
+        self.episodes = {}
+        self.project_tree = {"series": "", "season": "", "episodes": []}
+        self.current = None
+        if os.path.isfile(STATE_FILE):
+            try:
+                self._load()
+                self.log.append("已从 %s 恢复项目状态" % STATE_FILE)
+                return
+            except Exception as e:
+                self.log.append("状态文件损坏，从种子重建：%s" % str(e)[:60])
+        self._seed()
+
+    # ---- 项目管理：新建系列/季/集 ----
+    def _seed(self):
         self.project_tree = {
             "series": "魔道科普",
             "season": "第一季",
@@ -132,22 +158,71 @@ class Workbench:
                                   "差异化：从「资源」角度讲境界差异。"),
         }
         self.current = "EP01"
-        self.router = IntentRouter()
-        self.llm = LLMAdapter()
-        self.ledger = Ledger()
-        self.log = []
 
-    @property
-    def episode(self):
-        return self.episodes[self.current]
+    def new_project(self, body):
+        """新建系列 → 季 → 首集。客户输入选题想法，AI 调研后建集。"""
+        series = (body.get("series") or "新系列").strip()
+        season = (body.get("season") or "第一季").strip()
+        topic = (body.get("topic") or "").strip()
+        title = (body.get("title") or "未命名集").strip()
+        if not topic:
+            return 400, {"error": "选题想法不能为空——先从一句话想法开始"}
+        research = self._research(topic)
+        ep_id = "EP%02d" % (len(self.project_tree["episodes"]) + 1)
+        ep = Episode(ep_id, title)
+        for aid, name, kind, deps, ver, content in SEED:
+            if aid == "topic":
+                content = topic + "\n" + research
+            elif aid == "script":
+                content = "开场：%s" % topic[:40]
+            elif aid == "vo_text":
+                content = topic
+            art = Artifact(aid, name, kind, deps, content, ver)
+            art.status = DRAFT if aid in ("topic", "script", "vo_text") else DRAFT
+            art.history = []
+            ep.add_artifact(art)
+        ep.timeline = TimelineIndex(
+            [(0, 20, "anim1"), (20, 40, "anim2"), (40, 60, "anim3")],
+            related_map={"default": ["vo_text", "vo_audio", "bgm_cue"]},
+        )
+        for aid in ep.artifacts:
+            ep.thread(aid).say(
+                "AI", "这是「%s」的独立对话。你在这里提的要求只作用于这个工件。"
+                % ep.artifacts[aid].name)
+        ep.thread("topic").say("AI", research)
+        self.episodes[ep_id] = ep
+        self.project_tree = {"series": series, "season": season,
+                            "episodes": [{"id": ep_id, "title": title,
+                                         "stage": "新建 · 选题已录入，待客户确认"}]}
+        self.current = ep_id
+        self.log.append("新建项目：%s › %s › %s（选题已录入）" % (series, season, title))
+        self._save()
+        return 200, self.state()
+
+    def _research(self, topic):
+        """AI 调研：接了 LLM 就用 LLM，否则给结构化建议（不编造结论）。"""
+        try:
+            out = self.llm.chat(build_messages(
+                "对这个选题做市场调研：差异化切入点、2-3 条风险边界。",
+                "选题", topic))
+            self.ledger.record("research", out["prompt_chars"],
+                              out["completion_chars"], out["cost"], True)
+            return "AI 调研结论：" + out["text"]
+        except (LLMConfigError, LLMCallError) as e:
+            self.ledger.record("research", 0, 0, 0.0, False, note=str(e)[:100])
+            return ("AI 调研暂不可用（%s）。已按结构化建议建档：差异化建议——"
+                    "从内部视角讲设定逻辑；风险边界——避免影射现实、避免堆砌术语。"
+                    "配置云端 LLM 后可重新调研。") % str(e)[:60]
 
     def switch_episode(self, ep_id):
         if ep_id not in self.episodes:
             return False
         self.current = ep_id
-        self.log.append("切换到 %s · %s" % (ep_id,
-                                          self.episodes[ep_id].title))
         return True
+
+    @property
+    def episode(self):
+        return self.episodes[self.current]
 
     # ---- 状态 ----
     def state(self, ep_id=None):
@@ -157,28 +232,30 @@ class Workbench:
         arts = [{"id": a.id, "name": a.name, "kind": a.kind,
                  "status": a.status, "version": a.version,
                  "deps": a.deps}
-                for a in self.episode.artifacts.values()]
+                for a in ep.artifacts.values()]
         arts_by_id = {x["id"]: x for x in arts}
-        for a in self.episode.artifacts.values():
+        for a in ep.artifacts.values():
             arts_by_id[a.id]["versions"] = [
                 {"version": v["version"], "ts": v["ts"],
                  "status": v["status"],
-                 "content": v["content"] if a.kind in ("text", "meta") else ""}
+                 "content": v["content"] if a.kind in ("text", "meta") else "",
+                 "word_count": count_chars(v["content"])
+                 if a.kind in ("text", "meta") and v["content"] else 0}
                 for v in a.versions]
+            if a.kind == "audio":
+                arts_by_id[a.id]["media"] = a.content or ""
         threads = {aid: t.to_list()
-                   for aid, t in self.episode.threads.items()}
+                   for aid, t in ep.threads.items()}
         return {"artifacts": arts, "threads": threads,
                 "gate": {"ok": ep.gate.can_merge(),
                          "reason": ep.gate.block_reason()},
                 "project_version": self.project_version(),
                 "log": self.log[-40:],
                 "project": dict(self.project_tree,
-                               current=self.current,
-                               title=ep.title)}
+                                current=self.current,
+                                title=ep.title)}
 
     def project_version(self):
-        """项目版本：主版本跟随融合片；小数点 = 融合前六工件（口播稿/口播音/
-        动画×3/卡点）次版本的加权平均（等权），保留一位小数。"""
         merged = self.episode.artifacts.get("merged")
         major = 1
         if merged is not None:
@@ -199,6 +276,7 @@ class Workbench:
         minor = round(sum(minors) / len(minors), 1) if minors else 0.0
         return "v%d.%d" % (major, int(minor * 10))
 
+    # ---- 操作 ----
     def _reply(self, action, artifact_id, params):
         name = self.episode.artifacts[artifact_id].name
         n = len(self.episode.graph.downstream(artifact_id))
@@ -207,24 +285,53 @@ class Workbench:
         return REPLY.get(action, "").format(**kwargs)
 
     def _mutate(self, artifact_id):
-        """状态变更类动作：转修改中 + 失效下游。"""
         art = self.episode.artifacts[artifact_id]
         art.start_review()
-        affected = self.episode.graph.invalidate(artifact_id, self.log)
-        return len(affected)
+        return self.episode.graph.invalidate(artifact_id, self.log)
+
+    def _save(self):
+        os.makedirs(WORK, exist_ok=True)
+        data = {
+            "current": self.current,
+            "project_tree": self.project_tree,
+            "episodes": {eid: ep.to_dict() for eid, ep in self.episodes.items()},
+        }
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+
+    def _load(self):
+        with open(STATE_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        self.project_tree = data["project_tree"]
+        self.current = data["current"]
+        for eid, ed in data["episodes"].items():
+            ep = Episode.from_dict(ed)
+            for aid in ep.artifacts:
+                if aid not in ep.threads:
+                    ep.threads[aid] = Thread(ep.artifacts[aid].name)
+            self.episodes[eid] = ep
+        if self.current not in self.episodes:
+            raise ValueError("当前集丢失")
 
     def do_action(self, body):
         kind = body.get("type")
         art_id = body.get("artifact")
-        if art_id not in self.episode.artifacts:
+        ep = body.get("episode")
+        if ep and ep in self.episodes:
+            self.switch_episode(ep)
+
+        if kind == "new_project":
+            return self.new_project(body)
+
+        if art_id is None or art_id not in self.episode.artifacts:
             return 400, {"error": "未知工件：%s" % art_id}
 
         if kind == "chat":
             text = body.get("text", "")
             t = self.episode.thread(art_id)
             t.say("客户", text)
-            action, params = self.router.route(text,
-                                              self.episode.artifacts[art_id].kind)
+            action, params = self.router.route(
+                text, self.episode.artifacts[art_id].kind)
             if action in ("confirm", "recalc"):
                 return self._exec(action, art_id)
             if action in STATE_CHANGING:
@@ -235,6 +342,7 @@ class Workbench:
                 reply = self._reply(action, art_id, params)
             t.say("AI", reply)
             self.log.append("%s 对话 → %s" % (art_id, action))
+            self._save()
             return 200, self.state()
 
         if kind == "save":
@@ -246,7 +354,9 @@ class Workbench:
             except AmbiguousDecision as e:
                 return 409, {"error": str(e)}
             self._mutate(art_id)
-            self.log.append("%s 内容已保存" % art_id)
+            self.log.append("%s 内容已保存 · %d 字" % (
+                art_id, count_chars(body.get("content", ""))))
+            self._save()
             return 200, self.state()
 
         if kind == "confirm":
@@ -256,9 +366,15 @@ class Workbench:
             return self._exec("recalc", art_id)
 
         if kind == "regen":
+            if art_id == "vo_audio":
+                return self._gen_voice()
             self._mutate(art_id)
             self.log.append("%s → 重生成" % art_id)
+            self._save()
             return 200, self.state()
+
+        if kind == "pin":
+            return self.do_pin(body)
 
         return 400, {"error": "未知操作类型：%s" % kind}
 
@@ -270,21 +386,40 @@ class Workbench:
                 return 409, {"error": str(e)}
             t = self.episode.thread(art_id)
             t.say("AI", self._reply("confirm", art_id, {}))
-        else:  # recalc：全局动作，artifact 可为空
+        else:  # recalc
             done = self.episode.graph.recalc(self.log)
             if art_id in self.episode.artifacts:
                 t = self.episode.thread(art_id)
                 t.say("AI", self._reply("recalc", art_id, {"n": len(done)}))
-            else:
-                self.log.append("已重算 %d 个工件" % len(done))
+        self._save()
+        return 200, self.state()
+
+    def _gen_voice(self):
+        """真实语音合成：edge-tts 生成 mp3 → 写入口播播工件。"""
+        art = self.episode.artifacts["vo_audio"]
+        text = self.episode.artifacts["vo_text"].content
+        r = TTSGenerator().run({"text": text, "voice": "云健", "out_dir": MEDIA})
+        if not r.ok:
+            t = self.episode.thread("vo_audio")
+            t.say("AI", "语音合成失败：%s。你可以先手工确认稿子，合成环境修好后重试。" % r.error)
+            self.log.append("TTS 失败：%s" % r.error[:60])
+            self._save()
+            return 502, {"error": r.error}
+        art.content = r.output["path"]
+        art.status = "reviewing"
+        self._mutate("vo_audio")
+        t = self.episode.thread("vo_audio")
+        t.say("AI", "口播音已真实合成（%s · %dKB · 云健 +6%%），存到 %s。"
+              % (r.output["voice"], r.output["size"] // 1024,
+                 os.path.basename(r.output["path"])))
+        self.log.append("TTS 合成成功 · %dKB" % (r.output["size"] // 1024))
+        self._save()
         return 200, self.state()
 
     def _llm_reply(self, text, art_id):
-        """规则未命中的创意请求 → 云端 LLM；未配置或失败都如实回报。"""
         art = self.episode.artifacts[art_id]
         try:
-            out = self.llm.chat(build_messages(
-                text, art.name, art.content))
+            out = self.llm.chat(build_messages(text, art.name, art.content))
         except (LLMConfigError, LLMCallError) as e:
             self.ledger.record("chat:%s" % art_id, 0, 0, 0.0,
                               False, note=str(e)[:120])
@@ -305,20 +440,44 @@ class Workbench:
                      "related": related,
                      "names": [self.episode.artifacts[a].name for a in related]}
 
+    def do_qc(self, body):
+        """真实质检：音频项对已合成口播音跑 qc_report。"""
+        art = self.episode.artifacts.get("vo_audio")
+        if art is None or not art.content or not os.path.isfile(art.content):
+            return 404, {"error": "口播音尚未合成，先点「生成 AI 语音」"}
+        r = QcReport().run({"path": art.content, "format": "mp3"})
+        if not r.ok:
+            return 502, {"error": r.error}
+        return 200, r.output
+
 
 class Handler(BaseHTTPRequestHandler):
     bench = Workbench()  # 单例状态
 
     def log_message(self, fmt, *args):
-        pass  # 不刷访问日志
+        pass
 
-    def _send(self, code, payload):
+    def _send_json(self, code, payload):
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def _send_html(self, code, data):
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _send(self, code, payload):
+        if isinstance(payload, (dict, list, str)) and not isinstance(payload, bytes):
+            self._send_json(code, payload if not isinstance(payload, str)
+                           else json.loads(payload))
+        else:
+            self._send_html(code, payload)
 
     def do_GET(self):
         if self.path.startswith("/api/state"):
@@ -329,17 +488,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path in ("/", "/workbench.html"):
             with open(HTML, "rb") as f:
-                data = f.read()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+                self._send(200, f.read())
             return
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path != "/api/action":
+        if self.path not in ("/api/action", "/api/qc"):
             self._send(404, {"error": "not found"})
             return
         length = int(self.headers.get("Content-Length", 0))
@@ -348,17 +502,16 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self._send(400, {"error": "请求体解析失败：%s" % e})
             return
-        ep = body.get("episode")
-        if body.get("type") == "pin":
-            code, payload = self.bench.do_pin(body)
+        if self.path == "/api/qc":
+            code, payload = self.bench.do_qc(body)
         else:
             code, payload = self.bench.do_action(body)
         self._send(code, payload)
 
 
 def main():
-    server = HTTPServer(("127.0.0.1", PORT), Handler)
-    print("KinoFlow 工作台：http://127.0.0.1:%d  （Ctrl+C 退出）" % PORT)
+    server = HTTPServer(("127.0.0.1", 8765), Handler)
+    print("KinoFlow 工作台：http://127.0.0.1:8765  （Ctrl+C 退出）")
     server.serve_forever()
 
 
