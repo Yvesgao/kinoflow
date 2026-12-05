@@ -1,0 +1,11 @@
+[
+ {
+  "ts": "2026-12-05T23:36:53",
+  "tool": "chat:topic",
+  "prompt_chars": 0,
+  "completion_chars": 0,
+  "cost": 0.0,
+  "ok": false,
+  "note": "未配置云端大模型：请在 profiles/llm.local.json 填 base_url / api_key / model（该文件已被 gitignore）"
+ }
+]
