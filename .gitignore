@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.coverage
+
+# Node / Tauri
+node_modules/
+dist/
+target/
+*.tsbuildinfo
+
+# 凭证与本地配置（绝不提交）
+.env
+*.key
+*.pem
+*_key.txt
+profiles/*.local.yaml
+
+# 媒体素材（仓库不含任何第三方音频/图片/成片）
+*.mp3
+*.wav
+*.ogg
+*.mp4
+*.mov
+*.png
+*.jpg
+*.jpeg
+*.webp
+examples/**/media/
+
+# 项目运行产物
+.work/
+out/
+*.log
+checkpoints/
+ledger.json
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
