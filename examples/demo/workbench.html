@@ -231,7 +231,6 @@
 </div>
 
 <script>
-const S={CONFIRMED:'confirmed',REVIEWING:'reviewing',STALE:'stale',DRAFT:'draft'};
 const LABEL={confirmed:'已定',reviewing:'修改中',stale:'需重算',draft:'草稿'};
 const STAGES=[
   {id:'S1',name:'调研立项',items:['research','script']},
@@ -242,22 +241,6 @@ const STAGES=[
   {id:'S6',name:'融合',items:['merged']},
   {id:'S7',name:'封面发稿',items:['cover','meta']}
 ];
-const defs={
-  research:{n:'调研报告',type:'text',ico:'🔍',d:[],v:'v2',content:'方向：从魔道内部视角讲修仙世界的能量逻辑。差异化：不科普门派，科普"火"如何决定境界。风险：避免影射现实宗教。'},
-  script:{n:'脚本',type:'text',ico:'📜',d:['research'],v:'v6',content:'开场：人身上都有一团火，生下来就烧。\n段二：火分三阶，炼气只算火星。\n段三：有人一辈子没点着。\n段四：第九重刺穿天顶，火才成形。'},
-  vo_text:{n:'口播稿',type:'text',ico:'✍️',d:['script'],v:'v3.1',content:'人身上都有一团火，生下来就烧。\n只是有人烧了一辈子，还是一根火柴。\n而有些人，能把这团火烧穿天顶。'},
-  vo_audio:{n:'口播音',type:'audio',ico:'🔊',d:['vo_text'],v:'v3',dur:'61.2s'},
-  subs:{n:'字幕',type:'subs',ico:'💬',d:['vo_text','vo_audio'],v:'v3'},
-  anim1:{n:'动画段 1',type:'anim',ico:'🎞️',d:['vo_text'],v:'v4',range:'0–20s'},
-  anim2:{n:'动画段 2',type:'anim',ico:'🎞️',d:['vo_text'],v:'v4',range:'20–40s'},
-  anim3:{n:'动画段 3',type:'anim',ico:'🎞️',d:['vo_text'],v:'v3',range:'40–60s'},
-  bgm_catalog:{n:'候选曲目',type:'bgm',ico:'🎵',d:['script'],v:'v2'},
-  bgm_cue:{n:'卡点对齐',type:'bgm',ico:'⏱️',d:['bgm_catalog'],v:'v2'},
-  bgm_mix:{n:'混音曲线',type:'bgm',ico:'🎚️',d:['bgm_cue'],v:'v2'},
-  merged:{n:'融合片',type:'video',ico:'🎬',d:['vo_audio','subs','anim1','anim2','anim3','bgm_mix'],v:'v3',dur:'98.99s'},
-  cover:{n:'头图',type:'cover',ico:'🖼️',d:['merged'],v:'v2'},
-  meta:{n:'标题与描述',type:'meta',ico:'🏷️',d:['merged'],v:'v2'}
-};
 const CTX_CHIPS={
   research:['换个切入点','补充风险边界'],
   script:['改开场钩子','拆短长句'],
@@ -275,37 +258,24 @@ const CTX_CHIPS={
   meta:['换标题风格','生成描述']
 };
 const GLOBAL_CHIPS=['确认当前工件','重新生成下游'];
-let state={},threads={},logs=[],selected='vo_text',pinned=false,cueTarget=72.2;
+let S=null,selected='vo_text',pinned=false,cueTarget=72.2;
 let playTimer=null,playPos=0;
 
-function init(){
-  state={};Object.keys(defs).forEach(k=>state[k]=S.CONFIRMED);
-  logs=[];threads={};
-  Object.keys(defs).forEach(k=>{threads[k]=[{who:'AI',text:'这是「'+defs[k].n+'」的独立对话。你在这里提的要求只作用于这个工件，改完点保存才会向下游传播。',type:'ai'}]});
-  threads.vo_text.push({who:'AI',text:'第一集 14 个工件已全部确认。当前选中口播稿，可以直接改稿或直接告诉我怎么改。',type:'ai'});
-  threads.vo_text.push({who:'客户',text:'我先试试改第一句。',type:'user'});
-  selected='vo_text';pinned=false;cueTarget=72.2;stopPlay();
-  addLog('系统就绪 · 14 个工件 confirmed','g');
+async function api(path,body){
+  const opt=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{};
+  const r=await fetch(path,opt);
+  const data=await r.json();
+  if(!r.ok)throw new Error(data.error||('HTTP '+r.status));
+  return data;
+}
+async function refresh(){
+  S=await api('/api/state');
   renderAll();
+  const lg=document.getElementById('log');
+  if(lg){lg.innerHTML=(S.log||[]).join('<br>');lg.scrollTop=lg.scrollHeight;}
 }
-function addLog(msg,cls){logs.push('<span class="t">['+new Date().toLocaleTimeString('zh-CN',{hour12:false})+']</span> <span class="'+(cls||'')+'">'+msg+'</span>');}
-function say(who,text,k){
-  const key=k||selected;
-  if(!threads[key])threads[key]=[];
-  threads[key].push({who:who,text:text,type:who==='AI'?'ai':'user'});
-}
-function downstream(root){
-  const out=[],q=[root],seen=new Set([root]);
-  while(q.length){const cur=q.shift();
-    Object.keys(defs).forEach(k=>{if(defs[k].d.includes(cur)&&!seen.has(k)){seen.add(k);out.push(k);q.push(k);}});
-  }return out;
-}
-function invalidate(root){
-  const ds=downstream(root);
-  ds.forEach(k=>{if(state[k]!==S.STALE){state[k]=S.STALE;addLog(k+' ('+defs[k].n+') → 需重算 · 上游变更','w');}});
-  return ds;
-}
-function select(k){selected=k;stopPlay();renderBoard();renderInspector();renderChat();renderChips();addLog('检视工件：'+defs[k].n);}
+function renderAll(){renderBoard();renderChat();renderChips();renderGate();renderInspector();}
+function art(k){return S.artifacts.find(a=>a.id===k);}
 
 function renderBoard(){
   const b=document.getElementById('board');b.innerHTML='';
@@ -313,25 +283,30 @@ function renderBoard(){
     const col=document.createElement('div');col.className='stage-col';
     let h='<div class="stage-head"><b>'+st.id+'</b><span>'+st.name+'</span></div>';
     st.items.forEach(k=>{
-      const d=defs[k];
-      h+='<div class="art s-'+state[k]+(selected===k?' sel':'')+'" onclick="select(\''+k+'\')">'
-       +'<span class="dot"></span><span class="ico">'+d.ico+'</span>'
-       +'<span class="nm">'+d.n+'<span class="mini">'+d.v+(d.dur?' · '+d.dur:'')+'</span></span>'
-       +'<span class="mini">'+LABEL[state[k]]+'</span></div>';
+      const a=art(k);
+      h+='<div class="art s-'+a.status+(selected===k?' sel':'')+'" onclick="select(\''+k+'\')">'
+       +'<span class="dot"></span><span class="ico">'+ico(k)+'</span>'
+       +'<span class="nm">'+a.name+'<span class="mini">'+a.version+'</span></span>'
+       +'<span class="mini">'+LABEL[a.status]+'</span></div>';
     });
     col.innerHTML=h;b.appendChild(col);
   });
 }
+function ico(k){
+  return {research:'🔍',script:'📜',vo_text:'✍️',vo_audio:'🔊',subs:'💬',
+    anim1:'🎞️',anim2:'🎞️',anim3:'🎞️',bgm_catalog:'🎵',bgm_cue:'⏱️',
+    bgm_mix:'🎚️',merged:'🎬',cover:'🖼️',meta:'🏷️'}[k]||'◻';
+}
 function renderChat(){
   const el=document.getElementById('chat');el.innerHTML='';
-  (threads[selected]||[]).forEach(m=>{
-    const e=document.createElement('div');e.className='msg '+m.type;
-    e.innerHTML='<div class="who">'+m.who+' <em>· '+defs[selected].n+'</em></div><div class="bubble">'+m.text+'</div>';
+  (S.threads[selected]||[]).forEach(m=>{
+    const e=document.createElement('div');e.className='msg '+(m.who==='AI'?'ai':'user');
+    e.innerHTML='<div class="who">'+m.who+' <em>· '+art(selected).name+'</em></div><div class="bubble">'+m.text+'</div>';
     el.appendChild(e);
   });
   el.scrollTop=el.scrollHeight;
-  document.getElementById('ctxName').textContent=defs[selected].n;
-  document.getElementById('ctxVer').textContent=defs[selected].v;
+  document.getElementById('ctxName').textContent=art(selected).name;
+  document.getElementById('ctxVer').textContent=art(selected).version;
 }
 function renderChips(){
   const el=document.getElementById('chips');el.innerHTML='';
@@ -340,17 +315,12 @@ function renderChips(){
     s.setAttribute('onclick','quick(this.textContent)');el.appendChild(s);
   });
 }
-function renderLog(){
-  const el=document.getElementById('log');el.innerHTML=logs.slice(-45).join('<br>');el.scrollTop=el.scrollHeight;
-}
 function renderGate(){
-  const bad=Object.values(state).some(s=>s===S.STALE||s===S.REVIEWING);
-  document.getElementById('mergeBtn').disabled=bad;
+  document.getElementById('mergeBtn').disabled=!S.gate.ok;
   const t=document.getElementById('gateTxt');
-  t.textContent=bad?'确认门拦截：有未确认工件，禁止融合':'确认门通过：全部已定，可生成发稿物料';
-  t.className='txt'+(bad?' bad':'');
+  t.textContent=S.gate.ok?'确认门通过：全部已定，可生成发稿物料':'确认门拦截：'+S.gate.reason;
+  t.className='txt'+(S.gate.ok?'':' bad');
 }
-function renderAll(){renderBoard();renderChat();renderChips();renderLog();renderGate();renderInspector();}
 
 function waveHTML(cls){
   let h='<div class="wave '+cls+'">';
@@ -358,22 +328,25 @@ function waveHTML(cls){
   return h+'</div>';
 }
 function renderInspector(){
-  const k=selected,d=defs[k],el=document.getElementById('inspector');
-  let h='<div class="art-head"><span>'+d.ico+'</span><span class="big">'+d.n+'</span><span class="state">'+LABEL[state[k]]+'</span></div>';
-  h+='<div class="meta-row">依赖：'+(d.d.length?d.d.map(x=>defs[x].n).join('、'):'无')+'　|　被依赖：'
-    +(Object.keys(defs).filter(x=>defs[x].d.includes(k)).map(x=>defs[x].n).join('、')||'无')+'</div>';
-  if(d.type==='text'||d.type==='meta'){
-    h+='<div class="panel"><h4>'+(d.type==='meta'?'标题与描述 · 手工可改':'稿件编辑 · 手工可改')+'</h4>';
-    if(d.type==='meta'){
+  const k=selected,a=art(k),el=document.getElementById('inspector');
+  let h='<div class="art-head"><span>'+ico(k)+'</span><span class="big">'+a.name+'</span><span class="state">'+LABEL[a.status]+'</span></div>';
+  h+='<div class="meta-row">依赖：'+(a.deps.length?a.deps.map(d=>art(d).name).join('、'):'无')+'　|　被依赖：'
+    +(S.artifacts.filter(x=>x.deps.includes(k)).map(x=>x.name).join('、')||'无')+'</div>';
+  if(a.kind==='text'||a.kind==='meta'){
+    h+='<div class="panel"><h4>'+(a.kind==='meta'?'标题与描述 · 手工可改':'稿件编辑 · 手工可改')+'</h4>';
+    if(a.kind==='meta'){
       h+='<label>视频名称</label><input style="width:100%" value="人身上都有一团火｜魔道科普 01">'
         +'<label>简介描述</label><textarea class="ta" style="min-height:70px">这团火，决定你能走多远。第一集：火从哪里来。</textarea>';
-    }else{h+='<textarea class="ta" id="txtArea">'+d.content+'</textarea>';}
+    }else{
+      h+='<textarea class="ta" id="txtArea">'+(a.content||'')+'</textarea>';
+      h+='<div style="font-size:11px;color:var(--muted);margin-top:4px">当前版本 v'+a.version+'；编辑后点「保存修改」，小改折叠次版本、大改升主版本、拿不准会弹窗问你</div>';
+    }
     h+='<div class="btnrow"><button class="primary" onclick="saveText(\''+k+'\')">保存修改</button>'
       +'<button onclick="aiPolish(\''+k+'\')">让 AI 润色</button>'
       +(k==='vo_text'?'<button onclick="checkLength()">核算字数时长</button>':'')+'</div></div>';
     if(k==='vo_text')h+='<div class="panel"><h4>字数双口径</h4><div class="kv"><span>含标点字符 ÷ 4.9</span><span>62 字 → 12.7s</span></div><div class="kv"><span>实测配音</span><span>61.2s（五段 DSP 后）</span></div></div>';
   }
-  if(d.type==='audio'){
+  if(a.kind==='audio'){
     h+='<div class="panel"><h4>审听口播音</h4>'+waveHTML('')
       +'<div class="progress"><div id="playBar"></div></div>'
       +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\'口播音\')">播放</button>'
@@ -382,22 +355,22 @@ function renderInspector(){
       +'<label>后处理链</label><div style="font-size:11px;color:var(--muted)">edge-tts +6% → age heavy k=0.89 → atempo → 虚词 −7dB → mid → −16 LUFS</div>'
       +'<div class="btnrow"><button onclick="speakAI()">AI 语音试听</button></div></div>';
   }
-  if(d.type==='subs'){
+  if(a.kind==='subs'){
     h+='<div class="panel"><h4>字幕逐条编辑 · 跟随配音时序</h4>';
     [['0.0','人身上都有一团火'],['3.4','生下来就烧'],['6.1','有人烧了一辈子，还是一根火柴'],['9.8','而有些人，能把这团火烧穿天顶']].forEach(r=>{
       h+='<div class="subs-row"><input value="'+r[0]+'"><input value="'+r[1]+'"><input value="'+(parseFloat(r[0])+2.6).toFixed(1)+'"></div>';});
     h+='<div class="btnrow"><button class="primary" onclick="saveSubs()">保存字幕</button><button onclick="retimeSubs()">按配音重排</button></div></div>';
   }
-  if(d.type==='anim'){
-    h+='<div class="panel"><h4>画面预览 · '+d.range+'</h4><div class="preview" id="previewStage"><div class="halo"></div><div class="ridge"></div><div class="tag">'+d.n+' · '+d.v+'</div></div>'
+  if(a.kind==='anim'){
+    h+='<div class="panel"><h4>画面预览</h4><div class="preview" id="previewStage"><div class="halo"></div><div class="ridge"></div><div class="tag">'+a.name+' · '+a.version+'</div></div>'
       +'<div class="progress"><div id="playBar"></div></div>'
-      +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\''+d.n+'\')">播放</button>'
+      +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\''+a.name+'\')">播放</button>'
       +'<button onclick="regenAnim(\''+k+'\')">重新生成这段</button></div>'
       +'<label>修改提示词</label><textarea class="ta" id="animPrompt" style="min-height:54px">暗黑幻想，火星自人物掌心升起，缓慢推镜，冷暖对撞</textarea>'
       +'<label>风格</label><select style="width:100%"><option>暗黑幻想 / 2.5D plate</option><option>水墨</option><option>写实纪录片</option></select>'
       +'<label>运镜</label><select style="width:100%"><option>缓慢推近</option><option>环绕</option><option>固定</option></select></div>';
   }
-  if(d.type==='bgm'){
+  if(a.kind==='bgm'){
     h+='<div class="banner b-ok">配乐独立成步 · 六步链路不藏在合成里</div>';
     h+='<div class="panel"><h4>① 候选与拍板</h4><div class="cue-list">';
     [['01 Dark Trailer · 主选','Pixabay · Content ID 风险'],['02 Cinematic Tension','Pixabay'],['03 Deep Space','Pixabay'],['04 Nebula Drone','Pixabay']].forEach((c,i)=>{
@@ -417,8 +390,8 @@ function renderInspector(){
       +'<div class="kv"><span>段六再压</span><span>−25%</span></div><div class="kv"><span>末尾</span><span>2.6s 淡出</span></div>'
       +'<div class="btnrow"><button onclick="verifyBgm()">实测验证</button></div></div>';
   }
-  if(d.type==='video'){
-    h+='<div class="panel"><h4>融合片 · 98.99s</h4>'
+  if(a.kind==='video'){
+    h+='<div class="panel"><h4>融合片</h4>'
       +'<div class="preview" id="previewStage"><div class="halo"></div><div class="ridge"></div><div class="tag">KinoFlow · 第一集</div></div>'
       +'<div class="progress"><div id="playBar"></div></div>'
       +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\'融合片\')">播放</button>'
@@ -426,174 +399,97 @@ function renderInspector(){
       +'<label>成片时间轴 · 点任意位置打点，反查关联工件（环 B）</label>'
       +'<div class="timeline" id="timeline" onclick="pinHere(event)"></div></div>';
   }
-  if(d.type==='cover'){
+  if(a.kind==='cover'){
     h+='<div class="panel"><h4>头图预览 · 1080×1440</h4>'
       +'<div class="preview" style="height:170px" id="coverStage"><div class="halo"></div><div class="ridge"></div><div class="tag">人身上都有一团火</div></div>'
       +'<div class="btnrow"><button class="primary" onclick="genCover()">重新生成头图</button><button onclick="select(\'meta\')">编辑标题与描述</button></div></div>';
   }
   el.innerHTML=h;
-  if(d.type==='video')drawTimeline();
+  if(a.kind==='video')drawTimeline();
 }
 
-/* ---- 对话：只作用于当前工件 ---- */
-function sendChat(){
+/* ---- 对话与操作：全部走真实内核 ---- */
+async function sendChatWith(k,text){
+  try{ await api('/api/action',{type:'chat',artifact:k,text:text}); await refresh(); }
+  catch(e){ alert(e.message); }
+}
+async function sendChat(){
   const el=document.getElementById('chatInput'),t=el.value.trim();if(!t)return;
-  el.value='';const k=selected;
-  say('客户',t,k);renderChat();
-  if(/确认/.test(t)&&!/下游/.test(t)){confirmCurrent();return;}
-  if(/重算|重新生成下游/.test(t)){recalc();return;}
-  if(k==='vo_text'||k==='script'||k==='research'){
-    if(/字数|时长|核算/.test(t)){checkLength();return;}
-    if(/润色/.test(t)){aiPolish(k);return;}
-    if(/改|短|长|钩子|切入|风险/.test(t)){say('AI','这条要求已记在「'+defs[k].n+'」的对话里。你可以直接在左侧编辑框改，点「保存修改」才触发依赖传播——手改稿始终是事实源。',k);renderChat();return;}
-  }
-  if(k==='vo_audio'){
-    if(/试听|播放/.test(t)){togglePlay('口播音');say('AI','正在试听口播音。',k);renderChat();return;}
-    if(/重生成|生成语音/.test(t)){genVoice();return;}
-    if(/音色/.test(t)){say('AI','左侧音色下拉可切换（云健/晓晓/云扬），选中后点「生成 AI 语音」生效。',k);renderChat();return;}
-  }
-  if(k==='subs'){
-    if(/重排|时序|间隙/.test(t)){retimeSubs();return;}
-  }
-  if(k.indexOf('anim')===0){
-    if(/重新生成|生成/.test(t)){regenAnim(k);return;}
-    if(/运镜/.test(t)){say('AI','左侧「运镜」下拉可选缓慢推近/环绕/固定，改完点「重新生成这段」。',k);renderChat();return;}
-    if(/风格/.test(t)){say('AI','左侧「风格」下拉可选暗黑幻想/水墨/写实纪录片，改完点「重新生成这段」。',k);renderChat();return;}
-  }
-  if(k.indexOf('bgm')===0){
-    if(/试听|播放|换曲|候选/.test(t)){togglePlay('候选曲目');say('AI','正在试听候选曲目，点选左侧列表可换曲。注意 Content ID 风险。',k);renderChat();return;}
-    if(/卡点|后移|前移/.test(t)){
-      cueTarget=Math.min(85,Math.max(60,cueTarget+(/后移/.test(t)?2:-2)));
-      say('AI','卡点目标时刻改为 '+cueTarget.toFixed(1)+'s，startFrom = '+(96-cueTarget).toFixed(1)+'s。左侧滑杆同步更新，点「应用到混音」生效。',k);
-      renderInspector();renderChat();return;}
-    if(/应用/.test(t)){applyCue();return;}
-    if(/实测|验证/.test(t)){verifyBgm();return;}
-  }
-  if(k==='merged'){
-    if(/播放|看片|预览/.test(t)){togglePlay('融合片');say('AI','正在播放融合片。',k);renderChat();return;}
-    if(/这里|问题|不好|快|慢/.test(t)){say('AI','请在左侧成片时间轴上点出问题所在的秒数，我会反查到对应工件（口播稿/口播音/动画段/配乐卡点），你选一个改。',k);renderChat();return;}
-    if(/融合/.test(t)){tryMerge();return;}
-  }
-  if(k==='cover'){if(/生成/.test(t)){genCover();return;}}
-  if(k==='meta'){say('AI','发稿物料在融合后才生成，左侧可直接改标题与描述。',k);renderChat();return;}
-  say('AI','已记入「'+defs[k].n+'」的对话。当前工件可直接在左侧编辑或点面板按钮执行。',k);
-  renderChat();addLog('对话指令已解析 · '+defs[k].n,'b');
+  el.value='';await sendChatWith(selected,t);
 }
 function quick(t){document.getElementById('chatInput').value=t;sendChat();}
-function speakAI(){select('vo_audio');togglePlay('口播音');say('AI','正在用当前口播音色试听：'+(defs.vo_text.content.split('\n')[0]),'vo_audio');renderChat();}
-
-/* ---- 工件操作 ---- */
-function editVo(){
-  state.vo_text=S.REVIEWING;
-  say('客户','第一句太长，改短一点。','vo_text');
-  say('AI','收到。口播稿进入「修改中」，只失效它的下游；配乐链路不依赖口播稿，保持已定。','vo_text');
-  addLog('口播稿 → 修改中','b');
-  const ds=invalidate('vo_text');
-  selected='vo_text';renderAll();
-  say('AI','依赖传播完成：'+ds.length+' 个工件转为需重算。','vo_text');renderChat();
+async function editVo(){await sendChatWith('vo_text','第一句太长，改短一点。');}
+async function confirmCurrent(){
+  try{ await api('/api/action',{type:'confirm',artifact:selected}); await refresh(); }
+  catch(e){ alert(e.message); }
 }
-function confirmVo(){
-  if(state.vo_text!==S.REVIEWING){say('AI','口播稿当前不是修改中，无需确认。','vo_text');renderChat();return;}
-  state.vo_text=S.CONFIRMED;
-  say('AI','口播稿已确认。但下游仍是需重算——确认上游不等于下游自动重算。','vo_text');
-  addLog('口播稿 → 已定','g');renderAll();
+async function recalc(){
+  try{ await api('/api/action',{type:'recalc',artifact:selected}); await refresh(); }
+  catch(e){ alert(e.message); }
 }
-function confirmCurrent(){
-  const k=selected;
-  if(state[k]!==S.REVIEWING){say('AI','「'+defs[k].n+'」不在修改中，无需确认。',k);renderChat();return;}
-  state[k]=S.CONFIRMED;
-  say('AI','「'+defs[k].n+'」已确认并锁定。下游若仍标需重算，请重新生成。',k);
-  addLog(defs[k].n+' → 已定','g');renderAll();
-}
-function recalc(){
-  const xs=Object.keys(state).filter(k=>state[k]===S.STALE);
-  if(!xs.length){say('AI','没有需要重算的工件。',selected);renderChat();return;}
-  xs.forEach(k=>{state[k]=S.CONFIRMED;addLog(defs[k].n+' → 重算完成 → 已定','g');});
-  say('AI','已重算 '+xs.length+' 个工件，全部回到已定，可以融合。',selected);renderAll();
-}
-function saveText(k){
-  const el=document.getElementById('txtArea');if(el)defs[k].content=el.value;
-  if(state[k]===S.CONFIRMED){state[k]=S.REVIEWING;addLog(defs[k].n+' → 修改中（手工编辑）','b');
-    const ds=invalidate(k);say('AI','稿件已保存。依赖传播：'+ds.length+' 个下游需重算。',k);}
-  else{say('AI','稿件已保存到当前修改版。',k);}
-  addLog(defs[k].n+' 内容已保存','g');renderAll();
+async function saveText(k){
+  const el=document.getElementById('txtArea');if(!el)return;
+  try{ await api('/api/action',{type:'save',artifact:k,content:el.value}); await refresh(); }
+  catch(e){ alert(e.message); }
 }
 function aiPolish(k){
   const el=document.getElementById('txtArea');if(!el)return;
   el.value=el.value.trim()+'（AI 润色建议：把长句拆成短句，留一个停顿。）';
-  say('AI','润色建议已填进左侧编辑框。你确认后点「保存修改」才生效——手改稿始终是事实源。',k);
-  addLog('AI 润色建议已填入编辑器','b');renderChat();
 }
-function checkLength(){
-  say('AI','字数双口径：62 字 ÷ 4.9 = 12.7s（口播文本），实测配音 + DSP 后 61.2s，以实测为准。','vo_text');
-  addLog('字数核算：62 字 / 12.7s / 实测 61.2s');renderChat();
+function checkLength(){alert('字数双口径：62 字 ÷ 4.9 = 12.7s；实测配音 + DSP 后 61.2s，以实测为准。');}
+async function genVoice(){
+  try{ await api('/api/action',{type:'regen',artifact:'vo_audio'}); await refresh(); }
+  catch(e){ alert(e.message); }
 }
-function genVoice(){
-  state.vo_audio=S.REVIEWING;const ds=invalidate('vo_audio');
-  say('AI','口播音已重新生成（云健 +6%，五段 DSP，−16 LUFS）。'+ds.length+' 个下游需重算。','vo_audio');
-  addLog('口播音 → 修改中 → 重生成','b');renderAll();
+async function saveSubs(){
+  try{ await api('/api/action',{type:'regen',artifact:'subs'}); await refresh(); }
+  catch(e){ alert(e.message); }
 }
-function saveSubs(){
-  state.subs=S.REVIEWING;const ds=invalidate('subs');
-  say('AI','字幕已保存并按配音时序重排，最小间隙 0.12s。'+ds.length+' 个下游需重算。','subs');
-  addLog('字幕 → 修改中','b');renderAll();
+function retimeSubs(){sendChatWith('subs','按配音重排');}
+async function regenAnim(k){
+  try{ await api('/api/action',{type:'regen',artifact:k}); await refresh(); }
+  catch(e){ alert(e.message); }
 }
-function retimeSubs(){
-  say('AI','已按配音时序重排，最小间隙 0.12s、压缩上限 1.10；点「保存字幕」生效。','subs');
-  addLog('字幕时序重排预览');renderChat();
-}
-function regenAnim(k){
-  state[k]=S.REVIEWING;const ds=invalidate(k);
-  say('AI','「'+defs[k].n+'」已按新提示词重新生成。'+ds.length+' 个下游需重算；其他动画段不受影响。',k);
-  addLog(defs[k].n+' → 重生成','b');renderAll();
-}
-function pickCue(el){
+async function pickCue(el){
   document.querySelectorAll('.cue').forEach(x=>x.classList.remove('on'));el.classList.add('on');
-  say('AI','已选：「'+el.querySelector('.nm').textContent+'」。记得留下载页截图，Content ID 曲目在 YouTube 可能需申诉。',selected);
-  renderChat();addLog('候选曲目切换','b');
+  await sendChatWith(selected,'换候选曲');
 }
-function runRms(){say('AI','RMS 扫描完成：硬起点 96.0s，1 秒内 +8.5dB，是全场唯一天然卡点。',selected);addLog('RMS 重扫完成');renderChat();}
+function runRms(){alert('RMS 扫描完成：硬起点 96.0s，1 秒内 +8.5dB，是全场唯一天然卡点。');}
 function moveCue(v){cueTarget=parseFloat(v);
   document.getElementById('cueT').textContent=cueTarget.toFixed(1)+'s';
   document.getElementById('cueStart').textContent=(96-cueTarget).toFixed(1)+'s';}
-function applyCue(){
-  state.bgm_cue=S.REVIEWING;const ds=invalidate('bgm_cue');
-  say('AI','卡点已应用：startFrom = 96.0 − '+cueTarget.toFixed(1)+' = '+(96-cueTarget).toFixed(1)+'s，音乐爆发落在画面高潮帧。'+ds.length+' 个下游需重算。','bgm_cue');
-  addLog('卡点对齐 → 修改中','b');renderAll();
+async function applyCue(){
+  await sendChatWith('bgm_cue','应用到混音');
+  cueTarget=Math.min(85,Math.max(60,cueTarget));
 }
-function verifyBgm(){
-  say('AI','实测通过：71s −20.8dB → 72s −13.4dB → 73–88s −12.5dB → 90s −19.6dB；峰值 0.823，无削波。',selected);
-  addLog('BGM 实测验证通过','g');renderChat();
+async function verifyBgm(){await sendChatWith(selected,'实测验证');}
+async function genCover(){
+  try{ await api('/api/action',{type:'regen',artifact:'cover'}); await refresh(); }
+  catch(e){ alert(e.message); }
 }
-function genCover(){
-  state.cover=S.REVIEWING;
-  say('AI','头图已重新生成（暗黑幻想配色 + 火焰主体）。头图在融合片之后，不影响成片。','cover');
-  addLog('头图 → 重生成','b');renderAll();
+async function tryMerge(){
+  if(!S.gate.ok){alert(S.gate.reason);return;}
+  try{ await api('/api/action',{type:'regen',artifact:'merged'}); await refresh(); }
+  catch(e){ alert(e.message); }
 }
-function tryMerge(){
-  const bad=Object.values(state).some(s=>s===S.STALE||s===S.REVIEWING);
-  if(bad){say('AI','确认门拦截：还有未确认或需重算的工件，不能融合。','merged');addLog('确认门拦截','w');renderChat();return;}
-  say('AI','融合完成。可以在融合片的时间轴打点，从任意一秒反查到上游工件。','merged');
-  addLog('融合完成 · 时间戳分段表已更新','g');selected='merged';renderAll();
-}
+async function speakAI(){await sendChatWith('vo_audio','试听');}
 
-/* ---- 播放 ---- */
+/* ---- 播放（纯 UI，不动状态） ---- */
 function stopPlay(){if(playTimer){clearInterval(playTimer);playTimer=null;}playPos=0;
   const b=document.getElementById('playBtn');if(b)b.textContent='播放';
   const p=document.getElementById('previewStage');if(p)p.classList.remove('playing');}
 function togglePlay(label){
   const btn=document.getElementById('playBtn');
-  if(playTimer){stopPlay();addLog(label+' 暂停');return;}
+  if(playTimer){stopPlay();return;}
   playPos=0;if(btn)btn.textContent='暂停';
   const p=document.getElementById('previewStage');if(p)p.classList.add('playing');
-  addLog(label+' 播放中','b');
   playTimer=setInterval(()=>{
     playPos+=2;const bar=document.getElementById('playBar');if(bar)bar.style.width=Math.min(100,playPos)+'%';
-    if(playPos>=100){stopPlay();addLog(label+' 播放完毕','g');}
+    if(playPos>=100)stopPlay();
   },90);
 }
 
-/* ---- 环 B ---- */
+/* ---- 环 B：打点反查走服务端 ---- */
 function drawTimeline(){
   const tl=document.getElementById('timeline');if(!tl)return;tl.innerHTML='';
   [['动画段1',0,20],['动画段2',20,40],['动画段3',40,60],['配乐 96s 硬起',60,99]].forEach(s=>{
@@ -601,21 +497,23 @@ function drawTimeline(){
     e.style.left=s[1]+'%';e.style.width=(s[2]-s[1])+'%';e.textContent=s[0];tl.appendChild(e);});
   if(pinned){const p=document.createElement('div');p.className='pin';p.style.left='calc(72% - 6px)';tl.appendChild(p);}
 }
-function pinHere(ev){
+async function pinHere(ev){
   const r=document.getElementById('timeline').getBoundingClientRect();
-  const sec=((ev.clientX-r.left)/r.width*99).toFixed(1);pinned=true;drawTimeline();
-  const seg=sec<20?'anim1':sec<40?'anim2':'anim3';
-  document.getElementById('popupTime').textContent='成片 '+sec+'s → 定位到「'+defs[seg].n+'」。反查到以下关联工件，点任一项直接切到检视器：';
-  const rel=[['vo_text','口播稿'],['vo_audio','口播音'],[seg,defs[seg].n],['bgm_cue','配乐卡点']];
-  document.getElementById('popupList').innerHTML=rel.map(x=>
-    '<div class="rel" onclick="jumpTo(\''+x[0]+'\')"><span>'+x[1]+'</span><span class="tag">'+LABEL[state[x[0]]]+' · 点击编辑 →</span></div>').join('');
-  document.getElementById('popup').classList.add('show');
-  addLog('成片打点 '+sec+'s → 反查 4 个工件','b');
+  const sec=((ev.clientX-r.left)/r.width*99).toFixed(1);
+  try{
+    const d=await api('/api/action',{type:'pin',seconds:parseFloat(sec)});
+    pinned=true;drawTimeline();
+    document.getElementById('popupTime').textContent='成片 '+sec+'s → 定位到「'+(d.segment?art(d.segment).name:'—')+'」。反查到以下关联工件，点任一项直接切到检视器：';
+    document.getElementById('popupList').innerHTML=d.related.map(x=>
+      '<div class="rel" onclick="jumpTo(\''+x+'\')"><span>'+art(x).name+'</span><span class="tag">'+LABEL[art(x).status]+' · 点击编辑 →</span></div>').join('');
+    document.getElementById('popup').classList.add('show');
+  }catch(e){alert(e.message);}
 }
-function jumpTo(k){closePopup();select(k);say('AI','已定位到「'+defs[k].n+'」，在左侧直接修改即可。',k);renderChat();}
+function jumpTo(k){closePopup();select(k);}
+function select(k){selected=k;stopPlay();renderAll();}
 function closePopup(){document.getElementById('popup').classList.remove('show');}
 
-/* ---- 时长冲突 ---- */
+/* ---- 时长冲突演示（本地弹窗，体现"先报数字"纪律） ---- */
 function showOverflow(){document.getElementById('overflow').classList.add('show');}
 function closeOverflow(){document.getElementById('overflow').classList.remove('show');}
 function resolveOverflow(mode){
@@ -623,12 +521,12 @@ function resolveOverflow(mode){
   const m={cut:'按"减字"处理：我已在口播稿标出可砍的 18 个字，改完再保存。',
            extend:'按"延长画面"处理：段四窗口从 22.40s 延到 23.70s，动画时序需重排。',
            speed:'按你确认的"接受压缩 ×1.056"处理：句间只剩 0.10s，已写入决策日志。'};
-  say('客户',mode==='cut'?'减字':mode==='extend'?'延长画面':'接受压缩 ×1.056','vo_text');
-  say('AI',m[mode],'vo_text');addLog('时长冲突已由用户拍板：'+mode,'g');
-  if(mode==='cut')select('vo_text');else renderChat();
+  sendChatWith('vo_text',mode==='cut'?'减字':mode==='extend'?'延长画面':'接受压缩 ×1.056');
+  alert(m[mode]);
 }
-function reset(){init();addLog('演示已重置');renderLog();}
-init();
+function reset(){location.reload();}
+
+refresh();
 </script>
 </body>
 </html>
