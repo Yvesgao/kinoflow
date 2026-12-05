@@ -30,6 +30,8 @@ HTML = os.path.join(ROOT, "examples", "demo", "workbench.html")
 PORT = 8765
 
 SEED = [
+    ("project", "项目名称", "meta", [], "v1",
+     "魔道科普 · 第一集：火从哪里来"),
     ("topic", "选题", "text", [], "v2",
      "选题想法：从魔道内部视角讲修仙世界的能量逻辑。\nAI 调研结论：差异化在科普「火」如何决定境界；风险：避免影射现实宗教。"),
     ("script", "脚本", "text", ["topic"], "v6",
@@ -106,11 +108,36 @@ class Workbench:
         for a in self.episode.artifacts.values():
             if a.kind in ("text", "meta"):
                 by_id[a.id]["content"] = a.content
-        threads = {aid: t.to_list() for aid, t in self.episode.threads.items()}
+        threads = {aid: t.to_list()
+                   for aid, t in self.episode.threads.items()}
         return {"artifacts": arts, "threads": threads,
                 "gate": {"ok": self.episode.gate.can_merge(),
                          "reason": self.episode.gate.block_reason()},
+                "project_version": self.project_version(),
                 "log": self.log[-40:]}
+
+    def project_version(self):
+        """项目版本：主版本跟随融合片；小数点 = 融合前六工件（口播稿/口播音/
+        动画×3/卡点）次版本的加权平均（等权），保留一位小数。"""
+        merged = self.episode.artifacts.get("merged")
+        major = 1
+        if merged is not None:
+            try:
+                major = int(merged.version.lstrip("v"))
+            except ValueError:
+                major = 1
+        minors = []
+        for aid in ("vo_text", "vo_audio", "anim1", "anim2", "anim3", "bgm_cue"):
+            art = self.episode.artifacts.get(aid)
+            if art is None:
+                continue
+            parts = art.version.lstrip("v").split(".")
+            try:
+                minors.append(float(parts[1]) if len(parts) > 1 else 0.0)
+            except ValueError:
+                minors.append(0.0)
+        minor = round(sum(minors) / len(minors), 1) if minors else 0.0
+        return "v%d.%d" % (major, int(minor * 10))
 
     def _reply(self, action, artifact_id, params):
         name = self.episode.artifacts[artifact_id].name
