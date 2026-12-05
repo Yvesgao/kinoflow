@@ -77,7 +77,9 @@ class Artifact:
         self.content = content
         self.version = version
         self.history = []             # [{version, status, sha, ts}]
+        self.versions = []            # [{version, content, ts, status}] 最新在前
         self._record()
+        self._snapshot()
 
     def _record(self):
         self.history.append({
@@ -134,13 +136,24 @@ class Artifact:
             self.version = "v%d" % (int(self.version.lstrip("v")) + 1)
         self.status = REVIEWING
         self._record()
+        self._snapshot()
         return self.version, decision
+
+    def _snapshot(self):
+        """把当前内容记为一个版本文件（最新在前）。"""
+        self.versions.insert(0, {
+            "version": self.version,
+            "content": self.content,
+            "ts": datetime.now().isoformat(timespec="seconds"),
+            "status": self.status,
+        })
 
     def to_dict(self):
         return {
             "id": self.id, "name": self.name, "kind": self.kind,
             "deps": self.deps, "status": self.status, "content": self.content,
             "version": self.version, "history": self.history,
+            "versions": self.versions,
         }
 
     @classmethod
@@ -149,4 +162,5 @@ class Artifact:
                 d.get("content", ""), d.get("version", "v1"))
         a.status = d.get("status", DRAFT)
         a.history = d.get("history", [])
+        a.versions = d.get("versions", [])
         return a
