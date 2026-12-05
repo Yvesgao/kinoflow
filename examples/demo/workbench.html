@@ -173,6 +173,7 @@
     </div>
     <div class="pn-right">
       <span class="hint" id="pnStage"></span>
+      <button onclick="showNewProject()">＋ 新建项目</button>
     </div>
   </section>
 
@@ -223,6 +224,23 @@
     <p id="popupTime"></p>
     <div id="popupList"></div>
     <div style="margin-top:13px;text-align:right"><button onclick="closePopup()">关闭</button></div>
+  </div>
+</div>
+
+<!-- 新建项目：客户输入选题想法 → AI 调研 → 建档 -->
+<div class="popup" id="newProject" onclick="if(event.target==this)closeNewProject()">
+  <div class="box" style="width:520px">
+    <h3>新建项目 · 从一个选题想法开始</h3>
+    <p>客户输入一句话选题想法，AI 做调研给建议，确认后建集（选题 + 脚本工件进入草稿）。</p>
+    <label>系列名</label><input id="npSeries" style="width:100%" value="魔道科普">
+    <label>季名</label><input id="npSeason" style="width:100%" value="第二季">
+    <label>集标题</label><input id="npTitle" style="width:100%" placeholder="第 03 集 · 火怎么传">
+    <label>选题想法（一句话）</label>
+    <textarea id="npTopic" class="ta" style="min-height:64px" placeholder="例如：修仙世界里，为什么有人天生火旺？"></textarea>
+    <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px">
+      <button onclick="closeNewProject()">取消</button>
+      <button class="primary" onclick="createProject()">AI 调研并建档</button>
+    </div>
   </div>
 </div>
 
@@ -407,11 +425,11 @@ function renderInspector(){
   if(a.kind==='text'||a.kind==='meta'){
     h+='<div class="panel"><h4>稿件编辑 · 手工可改（AI 对话在右侧，直接说要求即可）</h4>';
     h+='<textarea class="ta" id="txtArea">'+v.content+'</textarea>';
+    h+='<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>本版本字数（含标点）</span><span><b>'+(v.word_count||0)+'</b> 字 ÷ 4.9 ≈ '+((v.word_count||0)/4.9).toFixed(1)+'s · 实测配音以合成结果为准</span></div>';
     h+='<div style="font-size:11px;color:var(--muted);margin-top:4px">编辑后点「保存修改」：小改折叠次版本、大改升主版本、拿不准弹窗问你；新版本置顶到文件浏览器</div>';
     h+='<div class="btnrow"><button class="primary" onclick="saveText(\''+k+'\')">保存修改</button>'
       +'<button onclick="aiPolish(\''+k+'\')">让 AI 润色</button>'
       +(k==='vo_text'?'<button onclick="checkLength()">核算字数时长</button>':'')+'</div></div>';
-    if(k==='vo_text')h+='<div class="panel"><h4>字数双口径</h4><div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>含标点字符 ÷ 4.9</span><span>62 字 → 12.7s</span></div><div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>实测配音</span><span>61.2s（五段 DSP 后）</span></div></div>';
   }
   if(a.kind==='audio'){
     h+='<div class="panel"><h4>审听口播音</h4>'+waveHTML('')
@@ -419,8 +437,9 @@ function renderInspector(){
       +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\'口播音\')">播放</button>'
       +'<button onclick="genVoice()">生成 AI 语音</button></div>'
       +'<label>音色</label><select style="width:100%"><option>云健（苍老 · 默认）</option><option>晓晓</option><option>云扬</option></select>'
-      +'<label>后处理链</label><div style="font-size:11px;color:var(--muted)">edge-tts +6% → age heavy k=0.89 → atempo → 虚词 −7dB → mid → −16 LUFS</div>'
-      +'<div class="btnrow"><button onclick="speakAI()">AI 语音试听</button></div></div>';
+      +'<label>后处理链</label><div style="font-size:11px;color:var(--muted)">edge-tts +6% → age heavy k=0.89 → atempo → 虚词 −7dB → mid → −16 LUFS（mp3 已真实生成）</div>'
+      +'<div class="btnrow"><button onclick="speakAI()">AI 语音试听</button>'
+      +'<button onclick="runQc()">跑质检报告</button></div></div>';
   }
   if(a.kind==='subs'){
     h+='<div class="panel"><h4>字幕逐条编辑 · 跟随配音时序</h4>';
@@ -510,7 +529,11 @@ function aiPolish(k){
   const el=document.getElementById('txtArea');if(!el)return;
   el.value=el.value.trim()+'（AI 润色建议：把长句拆成短句，留一个停顿。）';
 }
-function checkLength(){alert('字数双口径：62 字 ÷ 4.9 = 12.7s；实测配音 + DSP 后 61.2s，以实测为准。');}
+function checkLength(){
+  const v=ver('vo_text',selVersion);
+  const wc=v?(v.word_count||0):0;
+  alert('字数双口径：'+wc+' 字 ÷ 4.9 ≈ '+(wc/4.9).toFixed(1)+'s；实测配音以「生成 AI 语音」合成结果为准。');
+}
 async function genVoice(){
   try{ await api('/api/action',{type:'regen',artifact:'vo_audio'}); await refresh(); }
   catch(e){ alert(e.message); }
@@ -588,6 +611,24 @@ async function pinHere(ev){
 function jumpTo(k){closePopup();selectArtifact(k,null);}
 function closePopup(){document.getElementById('popup').classList.remove('show');}
 
+function showNewProject(){document.getElementById('newProject').classList.add('show');}
+function closeNewProject(){document.getElementById('newProject').classList.remove('show');}
+async function createProject(){
+  const body={type:'new_project',
+    series:document.getElementById('npSeries').value,
+    season:document.getElementById('npSeason').value,
+    title:document.getElementById('npTitle').value,
+    topic:document.getElementById('npTopic').value};
+  try{ await api('/api/action',body); closeNewProject(); await refresh(); }
+  catch(e){ alert(e.message); }
+}
+async function runQc(){
+  try{
+    const r=await api('/api/qc',{});
+    const lines=r.checks.map(c=>'· '+c.msg).join('\n')||'全部通过';
+    alert('质检报告（P0=%d P1=%d）：\n'+lines+'\n\n'+r.gate);
+  }catch(e){ alert(e.message); }
+}
 function showOverflow(){document.getElementById('overflow').classList.add('show');}
 function closeOverflow(){document.getElementById('overflow').classList.remove('show');}
 function resolveOverflow(mode){
