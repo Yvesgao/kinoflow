@@ -21,6 +21,7 @@ target/
 *.pem
 *_key.txt
 profiles/*.local.yaml
+profiles/*.local.json
 
 # 媒体素材（仓库不含任何第三方音频/图片/成片）
 *.mp3
