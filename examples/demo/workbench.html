@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>KinoFlow 工作台原型 · 导演台 + 工件检视器</title>
+<title>KinoFlow 工作台原型 · 文件浏览器 + 导演台 + 检视器</title>
 <style>
   :root{
     --bg:#f4f6f9; --card:#fff; --line:#e2e6ec; --text:#1f2430; --muted:#737b88;
@@ -19,7 +19,7 @@
   button:disabled{opacity:.4;cursor:not-allowed}
   input,textarea,select{font-family:inherit;font-size:12px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
   input:focus,textarea:focus,select:focus{outline:none;border-color:var(--blue)}
-  .app{max-width:1580px;margin:0 auto;padding:12px}
+  .app{max-width:1620px;margin:0 auto;padding:12px}
   header{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;gap:12px;flex-wrap:wrap}
   header h1{font-size:16px;font-weight:600;margin:0}
   header .sub{color:var(--muted);font-size:12px;margin-left:10px}
@@ -37,7 +37,7 @@
   .gate-inline .txt{font-size:11px;color:var(--muted)}
   .gate-inline .txt.bad{color:var(--amber)}
   .board-scroll{display:flex;gap:0;overflow-x:auto;padding-bottom:3px}
-  .stage-col{min-width:148px;flex:1 0 148px;padding:0 5px;position:relative}
+  .stage-col{min-width:150px;flex:1 0 150px;padding:0 5px;position:relative}
   .stage-col:not(:last-child):after{content:"→";position:absolute;right:-6px;top:2px;color:var(--gray);font-size:13px}
   .stage-head{display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:6px;background:var(--gray-bg);margin-bottom:6px}
   .stage-head b{font-size:11px} .stage-head span{font-size:10px;color:var(--muted)}
@@ -46,18 +46,33 @@
   .art.sel{border-color:var(--blue);background:var(--blue-bg);box-shadow:0 0 0 1px var(--blue) inset}
   .art .ico{font-size:12px;width:15px;text-align:center;flex:none}
   .art .nm{flex:1;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .art .mini{font-size:9px;color:var(--muted);display:block;line-height:1.2}
+  .art .ver{font-size:9px;color:var(--muted)}
   .dot{width:7px;height:7px;border-radius:50%;flex:none}
   .s-confirmed .dot{background:var(--green)} .s-reviewing .dot{background:var(--blue)}
   .s-stale .dot{background:var(--amber)} .s-draft .dot{background:var(--gray)}
   .s-stale{background:var(--amber-bg)} .s-reviewing{background:var(--blue-bg)}
 
-  .main{display:grid;grid-template-columns:330px minmax(0,1fr);gap:9px;align-items:stretch}
+  /* 三栏主区 */
+  .main{display:grid;grid-template-columns:300px 350px minmax(0,1fr);gap:9px;align-items:stretch}
 
-  /* 左：导演台 */
-  .desk-card{display:flex;flex-direction:column;min-height:560px}
-  .chat-ctx{padding:7px 12px;border-bottom:1px solid var(--line);background:var(--blue-bg);font-size:11px;color:var(--blue);display:flex;align-items:center;gap:6px}
-  .chat-log{flex:1;min-height:300px;overflow-y:auto;padding:11px 12px}
+  /* 左：文件浏览器 */
+  .files-card{display:flex;flex-direction:column;min-height:600px}
+  .files-body{flex:1;overflow-y:auto;padding:8px 10px}
+  .grp{margin-bottom:10px}
+  .grp-head{display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;background:var(--gray-bg);margin-bottom:5px;font-size:11px}
+  .grp-head b{flex:1}
+  .fnode{display:flex;align-items:center;gap:7px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:4px;cursor:pointer;font-size:11px}
+  .fnode:hover{border-color:var(--blue)}
+  .fnode.sel{border-color:var(--blue);background:var(--blue-bg)}
+  .fnode .fn{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fnode .fv{font-size:9px;color:var(--muted)}
+  .fnode.latest{border-left:3px solid var(--green)}
+  .fnode .badge{font-size:9px;color:var(--green);font-weight:600}
+
+  /* 中：导演台 */
+  .desk-card{display:flex;flex-direction:column;min-height:600px}
+  .chat-ctx{padding:7px 12px;border-bottom:1px solid var(--line);background:var(--blue-bg);font-size:11px;color:var(--blue)}
+  .chat-log{flex:1;min-height:280px;overflow-y:auto;padding:11px 12px}
   .msg{margin-bottom:10px;font-size:12px}
   .msg .who{font-weight:600;font-size:10px;margin-bottom:3px;display:flex;align-items:center;gap:5px}
   .msg .who em{font-style:normal;font-weight:400;color:var(--muted)}
@@ -68,11 +83,11 @@
   .chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px}
   .chip{font-size:10.5px;padding:3px 8px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--muted)}
   .chip:hover{border-color:var(--blue);color:var(--blue)}
-  .chat-input{width:100%;resize:none;height:56px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:inherit;font-size:12px}
+  .chat-input{width:100%;resize:none;height:64px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:inherit;font-size:12px}
   .chat-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 
   /* 右：工件检视器 */
-  .insp-card{display:flex;flex-direction:column;min-height:560px}
+  .insp-card{display:flex;flex-direction:column;min-height:600px}
   .insp-body{flex:1;overflow-y:auto;padding:11px 13px}
   .art-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
   .art-head .big{font-size:14px;font-weight:600;flex:1}
@@ -80,11 +95,12 @@
   .s-confirmed .state{background:var(--green-bg);color:var(--green)}
   .s-reviewing .state{background:var(--blue-bg);color:var(--blue)}
   .s-stale .state{background:var(--amber-bg);color:var(--amber)}
-  .meta-row{font-size:11px;color:var(--muted);margin-bottom:10px;line-height:1.7}
+  .verline{font-size:11px;color:var(--muted);margin-bottom:10px}
+  .verline b{color:var(--text)}
   .panel{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
   .panel h4{margin:0 0 7px;font-size:12px;font-weight:600}
   .panel label{display:block;font-size:11px;color:var(--muted);margin:6px 0 3px}
-  .ta{width:100%;min-height:92px;resize:vertical;line-height:1.65}
+  .ta{width:100%;min-height:110px;resize:vertical;line-height:1.65}
   .btnrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .wave{display:flex;align-items:flex-end;gap:2px;height:52px;padding:4px 2px;border:1px solid var(--line);border-radius:7px;background:var(--gray-bg);overflow:hidden}
   .wave i{flex:1;background:var(--blue);opacity:.65;border-radius:2px 2px 0 0;min-height:3px}
@@ -128,20 +144,19 @@
 <body>
 <div class="app">
   <header>
-    <div><h1>KinoFlow 工作台原型</h1><span class="sub">导演台（左）· 工件检视器（右）· 每工件独立对话</span></div>
-    <div class="proj" style="cursor:pointer" onclick="select('project')" title="点击编辑项目工件">
+    <div><h1>KinoFlow 工作台原型</h1><span class="sub">文件浏览器（左）· 导演台（中）· 工件检视器（右）</span></div>
+    <div class="proj" style="cursor:pointer" onclick="selectArtifact('project','v1')" title="点击编辑项目工件">
       <span class="hint">项目</span>
       <input id="projName" value="魔道科普 · 第一集：火从哪里来" onclick="event.stopPropagation()">
       <span class="ver" id="projVer">v3.0</span>
       <button onclick="event.stopPropagation();saveProject()">改名</button>
-      <button onclick="showOverflow()">演示：时长装不下</button>
       <button onclick="reset()">重置</button>
     </div>
   </header>
 
   <section class="board card">
     <div class="board-title">
-      <b>工作流 · 工件树 <span class="hint">横向 = 流程步骤，纵向 = 该步工件；点击工件在右侧编辑</span></b>
+      <b>工作流 · 工件树 <span class="hint">横向 = 流程步骤，纵向 = 该步工件</span></b>
       <div class="gate-inline">
         <span class="txt" id="gateTxt"></span>
         <button id="mergeBtn" onclick="tryMerge()">重新融合</button>
@@ -151,10 +166,16 @@
   </section>
 
   <div class="main">
-    <!-- 左：导演台 -->
+    <!-- 左：文件浏览器 -->
+    <section class="card files-card">
+      <h2>文件浏览器 <span class="hint">历史与最新版本 · 点文件即选中</span></h2>
+      <div class="files-body" id="files"></div>
+    </section>
+
+    <!-- 中：导演台 -->
     <section class="card desk-card">
-      <h2>导演台 <span class="hint">人工讨论 · 每工件一条对话线程</span></h2>
-      <div class="chat-ctx">💬 正在讨论：<b id="ctxName">口播稿</b><span class="hint" id="ctxVer">v3.1</span></div>
+      <h2>导演台 <span class="hint">人工讨论</span></h2>
+      <div class="chat-ctx" id="chatCtx">💬 正在讨论：<b>口播稿</b> · v3</div>
       <div class="chat-log" id="chat"></div>
       <div class="chat-foot">
         <div class="chips" id="chips"></div>
@@ -204,6 +225,7 @@
 <script>
 const LABEL={confirmed:'已定',reviewing:'修改中',stale:'需重算',draft:'草稿'};
 const STAGES=[
+  {id:'S0',name:'项目',items:['project']},
   {id:'S1',name:'选题立项',items:['topic','script']},
   {id:'S2',name:'口播稿',items:['vo_text']},
   {id:'S3',name:'口播音 / 字幕',items:['vo_audio','subs']},
@@ -230,7 +252,7 @@ const CTX_CHIPS={
   meta:['换标题风格','生成描述']
 };
 const GLOBAL_CHIPS=['确认当前工件','重新生成下游'];
-let S=null,selected='vo_text',pinned=false,cueTarget=72.2;
+let S=null,selArtifact='vo_text',selVersion=null,pinned=false,cueTarget=72.2;
 let playTimer=null,playPos=0;
 
 async function api(path,body){
@@ -242,10 +264,12 @@ async function api(path,body){
 }
 async function refresh(){
   S=await api('/api/state');
+  if(!selVersion)selVersion=(art(selArtifact).versions[0]||{}).version||null;
   renderAll();
 }
-function renderAll(){renderBoard();renderChat();renderChips();renderGate();renderInspector();renderProj();}
+function renderAll(){renderBoard();renderFiles();renderChat();renderChips();renderGate();renderInspector();renderProj();}
 function art(k){return S.artifacts.find(a=>a.id===k);}
+function ver(k,v){return (art(k).versions||[]).find(x=>x.version===v);}
 
 function renderBoard(){
   const b=document.getElementById('board');b.innerHTML='';
@@ -254,10 +278,9 @@ function renderBoard(){
     let h='<div class="stage-head"><b>'+st.id+'</b><span>'+st.name+'</span></div>';
     st.items.forEach(k=>{
       const a=art(k);
-      h+='<div class="art s-'+a.status+(selected===k?' sel':'')+'" onclick="select(\''+k+'\')">'
+      h+='<div class="art s-'+a.status+(selArtifact===k?' sel':'')+'" onclick="selectArtifact(\''+k+'\',null)">'
        +'<span class="dot"></span><span class="ico">'+ico(k)+'</span>'
-       +'<span class="nm">'+a.name+'<span class="mini">'+a.version+'</span></span>'
-       +'<span class="mini">'+LABEL[a.status]+'</span></div>';
+       +'<span class="nm">'+a.name+'</span><span class="ver">'+a.version+'</span></div>';
     });
     col.innerHTML=h;b.appendChild(col);
   });
@@ -267,20 +290,42 @@ function ico(k){
     anim1:'🎞️',anim2:'🎞️',anim3:'🎞️',bgm_catalog:'🎵',bgm_cue:'⏱️',
     bgm_mix:'🎚️',merged:'🎬',cover:'🖼️',meta:'🏷️'}[k]||'◻';
 }
+
+/* ---- 文件浏览器：按工件分组，版本文件最新置顶 ---- */
+function renderFiles(){
+  const el=document.getElementById('files');el.innerHTML='';
+  STAGES.forEach(st=>{
+    const grp=document.createElement('div');grp.className='grp';
+    let h='<div class="grp-head"><b>'+st.id+' '+st.name+'</b></div>';
+    st.items.forEach(k=>{
+      const a=art(k);
+      (a.versions||[]).forEach(v=>{
+        const isSel=(selArtifact===k&&selVersion===v.version);
+        const isLatest=v.version===a.version;
+        h+='<div class="fnode'+(isSel?' sel':'')+(isLatest?' latest':'')+'" '
+          +'onclick="selectArtifact(\''+k+'\',\''+v.version+'\')">'
+          +'<span class="ico">'+ico(k)+'</span>'
+          +'<span class="fn">'+a.name+' · '+v.version+(isLatest?' <span class="badge">最新</span>':'')+'</span>'
+          +'<span class="fv">'+v.ts.slice(11,16)+'</span></div>';
+      });
+    });
+    grp.innerHTML=h;el.appendChild(grp);
+  });
+}
+
 function renderChat(){
   const el=document.getElementById('chat');el.innerHTML='';
-  (S.threads[selected]||[]).forEach(m=>{
+  (S.threads[selArtifact]||[]).forEach(m=>{
     const e=document.createElement('div');e.className='msg '+(m.who==='AI'?'ai':'user');
-    e.innerHTML='<div class="who">'+m.who+' <em>· '+art(selected).name+'</em></div><div class="bubble">'+m.text+'</div>';
+    e.innerHTML='<div class="who">'+m.who+' <em>· '+art(selArtifact).name+'</em></div><div class="bubble">'+m.text+'</div>';
     el.appendChild(e);
   });
   el.scrollTop=el.scrollHeight;
-  document.getElementById('ctxName').textContent=art(selected).name;
-  document.getElementById('ctxVer').textContent=art(selected).version;
+  document.getElementById('chatCtx').innerHTML='💬 正在讨论：<b>'+art(selArtifact).name+'</b> · '+(selVersion||'');
 }
 function renderChips(){
   const el=document.getElementById('chips');el.innerHTML='';
-  (CTX_CHIPS[selected]||[]).concat(GLOBAL_CHIPS).forEach(t=>{
+  (CTX_CHIPS[selArtifact]||[]).concat(GLOBAL_CHIPS).forEach(t=>{
     const s=document.createElement('span');s.className='chip';s.textContent=t;
     s.setAttribute('onclick','quick(this.textContent)');el.appendChild(s);
   });
@@ -294,29 +339,32 @@ function renderGate(){
 function renderProj(){
   document.getElementById('projVer').textContent=S.project_version;
 }
+
+function waveHTML(cls){
+  let h='<div class="wave '+cls+'">';
+  for(let i=0;i<42;i++){const v=7+((i*37)%23)*1.8;h+='<i style="height:'+v+'px"></i>';}
+  return h+'</div>';
+}
 function renderInspector(){
-  const k=selected,a=art(k),el=document.getElementById('inspector');
+  const k=selArtifact,a=art(k),v=ver(k,selVersion),el=document.getElementById('inspector');
+  if(!v)return;
   let h='<div class="art-head"><span>'+ico(k)+'</span><span class="big">'+a.name+'</span><span class="state">'+LABEL[a.status]+'</span></div>';
-  h+='<div class="meta-row">依赖：'+(a.deps.length?a.deps.map(d=>art(d).name).join('、'):'无')+'　|　被依赖：'
-    +(S.artifacts.filter(x=>x.deps.includes(k)).map(x=>x.name).join('、')||'无')+'</div>';
+  h+='<div class="verline">正在查看版本 <b>'+v.version+'</b> · 生成于 '+v.ts.slice(11,16)
+    +' · 项目版本 <b>'+S.project_version+'</b></div>';
   if(k==='project'){
     h+='<div class="panel"><h4>项目名称 · 客户确认选题后生成，可随时改</h4>'
-      +'<label>项目名称</label><input style="width:100%" id="projEdit" value="'+(a.content||'')+'">'
-      +'<div class="btnrow"><button class="primary" onclick="saveProject()">保存项目名</button>'
+      +'<label>项目名称（编辑后保存即成新版本，置顶到文件浏览器）</label>'
+      +'<textarea class="ta" id="txtArea">'+v.content+'</textarea>'
+      +'<div class="btnrow"><button class="primary" onclick="saveText(\'project\')">保存为项目名 v'+(parseInt(a.version.slice(1))+1)+'</button>'
       +'<button onclick="quick(\'生成更吸引人的名称\')">让 AI 生成候选名</button></div></div>';
-    h+='<div class="panel"><h4>项目版本规则</h4>'
-      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>主版本</span><span>跟随融合片（当前 v'+S.project_version.split('.')[0]+'）</span></div>'
-      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>小数点</span><span>融合前六工件次版本加权平均（当前 .'+S.project_version.split('.')[1]+'）</span></div></div>';
+    return;
   }
+  h+='<div class="meta-row">依赖：'+(a.deps.length?a.deps.map(d=>art(d).name).join('、'):'无')+'　|　被依赖：'
+    +(S.artifacts.filter(x=>x.deps.includes(k)).map(x=>x.name).join('、')||'无')+'</div>';
   if(a.kind==='text'||a.kind==='meta'){
-    h+='<div class="panel"><h4>'+(a.kind==='meta'?'标题与描述 · 手工可改':'稿件编辑 · 手工可改')+'</h4>';
-    if(a.kind==='meta'){
-      h+='<label>视频名称</label><input style="width:100%" value="人身上都有一团火｜魔道科普 01">'
-        +'<label>简介描述</label><textarea class="ta" style="min-height:70px">这团火，决定你能走多远。第一集：火从哪里来。</textarea>';
-    }else{
-      h+='<textarea class="ta" id="txtArea">'+(a.content||'')+'</textarea>';
-      h+='<div style="font-size:11px;color:var(--muted);margin-top:4px">当前版本 v'+a.version+'；编辑后点「保存修改」，小改折叠次版本、大改升主版本、拿不准会弹窗问你</div>';
-    }
+    h+='<div class="panel"><h4>'+(a.kind==='meta'?'稿件编辑 · 手工可改':'稿件编辑 · 手工可改')+'</h4>';
+    h+='<textarea class="ta" id="txtArea">'+v.content+'</textarea>';
+    h+='<div style="font-size:11px;color:var(--muted);margin-top:4px">编辑后点「保存修改」：小改折叠次版本、大改升主版本、拿不准弹窗问你；新版本置顶到文件浏览器</div>';
     h+='<div class="btnrow"><button class="primary" onclick="saveText(\''+k+'\')">保存修改</button>'
       +'<button onclick="aiPolish(\''+k+'\')">让 AI 润色</button>'
       +(k==='vo_text'?'<button onclick="checkLength()">核算字数时长</button>':'')+'</div></div>';
@@ -338,7 +386,7 @@ function renderInspector(){
     h+='<div class="btnrow"><button class="primary" onclick="saveSubs()">保存字幕</button><button onclick="retimeSubs()">按配音重排</button></div></div>';
   }
   if(a.kind==='anim'){
-    h+='<div class="panel"><h4>画面预览</h4><div class="preview" id="previewStage"><div class="halo"></div><div class="ridge"></div><div class="tag">'+a.name+' · '+a.version+'</div></div>'
+    h+='<div class="panel"><h4>画面预览</h4><div class="preview" id="previewStage"><div class="halo"></div><div class="ridge"></div><div class="tag">'+a.name+' · '+v.version+'</div></div>'
       +'<div class="progress"><div id="playBar"></div></div>'
       +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\''+a.name+'\')">播放</button>'
       +'<button onclick="regenAnim(\''+k+'\')">重新生成这段</button></div>'
@@ -380,28 +428,34 @@ function renderInspector(){
   if(a.kind==='cover'){
     h+='<div class="panel"><h4>头图预览 · 1080×1440</h4>'
       +'<div class="preview" style="height:170px" id="coverStage"><div class="halo"></div><div class="ridge"></div><div class="tag">人身上都有一团火</div></div>'
-      +'<div class="btnrow"><button class="primary" onclick="genCover()">重新生成头图</button><button onclick="select(\'meta\')">编辑标题与描述</button></div></div>';
+      +'<div class="btnrow"><button class="primary" onclick="genCover()">重新生成头图</button><button onclick="selectArtifact(\'meta\',null)">编辑标题与描述</button></div></div>';
   }
   el.innerHTML=h;
   if(a.kind==='video')drawTimeline();
 }
 
 /* ---- 导演台：对话与操作走真实内核 ---- */
+function selectArtifact(k,v){
+  selArtifact=k;
+  if(v)selVersion=v;
+  else{const vs=art(k).versions||[];selVersion=(vs[0]||{}).version||null;}
+  stopPlay();renderAll();
+}
 async function sendChatWith(k,text){
   try{ await api('/api/action',{type:'chat',artifact:k,text:text}); await refresh(); }
   catch(e){ alert(e.message); }
 }
 async function sendChat(){
   const el=document.getElementById('chatInput'),t=el.value.trim();if(!t)return;
-  el.value='';await sendChatWith(selected,t);
+  el.value='';await sendChatWith(selArtifact,t);
 }
 function quick(t){document.getElementById('chatInput').value=t;sendChat();}
 async function confirmCurrent(){
-  try{ await api('/api/action',{type:'confirm',artifact:selected}); await refresh(); }
+  try{ await api('/api/action',{type:'confirm',artifact:selArtifact}); await refresh(); }
   catch(e){ alert(e.message); }
 }
 async function recalc(){
-  try{ await api('/api/action',{type:'recalc',artifact:selected}); await refresh(); }
+  try{ await api('/api/action',{type:'recalc',artifact:selArtifact}); await refresh(); }
   catch(e){ alert(e.message); }
 }
 async function saveText(k){
@@ -429,14 +483,14 @@ async function regenAnim(k){
 }
 async function pickCue(el){
   document.querySelectorAll('.cue').forEach(x=>x.classList.remove('on'));el.classList.add('on');
-  await sendChatWith(selected,'换候选曲');
+  await sendChatWith(selArtifact,'换候选曲');
 }
 function runRms(){alert('RMS 扫描完成：硬起点 96.0s，1 秒内 +8.5dB，是全场唯一天然卡点。');}
 function moveCue(v){cueTarget=parseFloat(v);
   document.getElementById('cueT').textContent=cueTarget.toFixed(1)+'s';
   document.getElementById('cueStart').textContent=(96-cueTarget).toFixed(1)+'s';}
 async function applyCue(){await sendChatWith('bgm_cue','应用到混音');}
-async function verifyBgm(){await sendChatWith(selected,'实测验证');}
+async function verifyBgm(){await sendChatWith(selArtifact,'实测验证');}
 async function genCover(){
   try{ await api('/api/action',{type:'regen',artifact:'cover'}); await refresh(); }
   catch(e){ alert(e.message); }
@@ -448,14 +502,14 @@ async function tryMerge(){
 }
 async function speakAI(){await sendChatWith('vo_audio','试听');}
 async function saveProject(){
-  const el=document.getElementById('projEdit');
-  const name=(el?el.value:document.getElementById('projName').value).trim();
-  if(!name){alert('项目名不能为空');return;}
+  const el=document.getElementById('txtArea');
+  const name=el?el.value:document.getElementById('projName').value;
+  if(!name.trim()){alert('项目名不能为空');return;}
   try{ await api('/api/action',{type:'save',artifact:'project',content:name}); await refresh(); }
   catch(e){ alert(e.message); }
 }
 
-/* ---- 播放（纯 UI，不动状态） ---- */
+/* ---- 播放 ---- */
 function stopPlay(){if(playTimer){clearInterval(playTimer);playTimer=null;}playPos=0;
   const b=document.getElementById('playBtn');if(b)b.textContent='播放';
   const p=document.getElementById('previewStage');if(p)p.classList.remove('playing');}
@@ -470,7 +524,7 @@ function togglePlay(label){
   },90);
 }
 
-/* ---- 环 B：打点反查走服务端 ---- */
+/* ---- 环 B ---- */
 function drawTimeline(){
   const tl=document.getElementById('timeline');if(!tl)return;tl.innerHTML='';
   [['动画段1',0,20],['动画段2',20,40],['动画段3',40,60],['配乐 96s 硬起',60,99]].forEach(s=>{
@@ -490,11 +544,9 @@ async function pinHere(ev){
     document.getElementById('popup').classList.add('show');
   }catch(e){alert(e.message);}
 }
-function jumpTo(k){closePopup();select(k);}
-function select(k){selected=k;stopPlay();renderAll();}
+function jumpTo(k){closePopup();selectArtifact(k,null);}
 function closePopup(){document.getElementById('popup').classList.remove('show');}
 
-/* ---- 时长冲突演示 ---- */
 function showOverflow(){document.getElementById('overflow').classList.add('show');}
 function closeOverflow(){document.getElementById('overflow').classList.remove('show');}
 function resolveOverflow(mode){
