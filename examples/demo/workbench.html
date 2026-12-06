@@ -63,8 +63,18 @@
   .home-input-wrap textarea:focus{outline:none}
   .home-send{width:38px;height:38px;border-radius:9px;background:var(--blue);color:#fff;border:none;font-size:15px;flex:none}
   .home-send:disabled{opacity:.35}
-  .home-confirm{margin-top:10px;display:none;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-  .home-confirm.show{display:flex}
+  .home-confirm{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:none}
+  .home-confirm.show{display:block}
+  .hc-head{font-size:12px;font-weight:600;margin-bottom:8px}
+  .hc-list{max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+  .hc-item{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12px}
+  .hc-item:hover{border-color:var(--blue);background:var(--blue-bg)}
+  .hc-item .t{flex:1;min-width:0}
+  .hc-item .t b{display:block;font-size:12.5px}
+  .hc-item .t span{font-size:10.5px;color:var(--muted)}
+  .hc-item button{padding:4px 12px;font-size:11px;flex:none}
+  .hc-item.new{border-style:dashed;color:var(--muted);justify-content:center}
+  .hc-new{font-size:11px;color:var(--muted);margin-top:6px}
   .home-confirm input{flex:1;min-width:110px}
   .home-existing{margin-top:14px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:12px;color:var(--muted)}
   .home-existing b{color:var(--text)}
@@ -244,11 +254,9 @@
         <span class="usage" id="homeUsage"></span>
       </div>
       <div id="homeConfirm" class="home-confirm">
-        <span class="hint" style="flex:1;min-width:200px">AI 拟好的项目结构（可改）：</span>
-        <input id="hcSeries" placeholder="系列名">
-        <input id="hcSeason" placeholder="季名">
-        <input id="hcTitle" placeholder="首集标题">
-        <button class="primary" id="startBtn" onclick="startFromHome(this)">开始创建视频</button>
+        <div class="hc-head">🎬 想创建哪个视频？挑一个，或继续聊追加候选</div>
+        <div class="hc-list" id="hcList"></div>
+        <div class="hc-new">还没有候选？直接说你想做什么视频，AI 拟好就出现在这里。</div>
       </div>
       <div class="home-input-wrap">
         <textarea id="homeInput" placeholder="想做什么视频？说说你的选题、目标观众、长度…（Enter 发送 · Shift+Enter 换行）" onkeydown="homeEnter(event)"></textarea>
@@ -541,15 +549,17 @@ function showHome(){
       +projects.map(p=>'<b>'+p.series+'</b>（'+p.episode_count+' 集）'
         +'<span class="pick" onclick="enterProject(\''+p.id+'\')">进入 →</span>').join('　');
   }else box.style.display='none';
-  // AI 拟好项目结构（聊过几句后）→ 显示确认条，AI 值预填
-  const prop=S.home.proposal;
-  const talked=prop&&(S.home.messages||[]).some(m=>m.who==='客户');
-  document.getElementById('homeConfirm').classList.toggle('show',!!talked);
-  if(talked){
-    document.getElementById('hcSeries').value=prop.series||'';
-    document.getElementById('hcSeason').value=prop.season||'';
-    document.getElementById('hcTitle').value=prop.title||'';
-  }
+  // 候选列表：聊过几句后 AI 拟的结构都在这里，客户挑一个创建
+  const props=S.home.proposals||[];
+  const talked=(S.home.messages||[]).some(m=>m.who==='客户');
+  document.getElementById('homeConfirm').classList.toggle('show',talked&&props.length>0);
+  const list=document.getElementById('hcList');list.innerHTML='';
+  props.forEach((p,i)=>{
+    const d=document.createElement('div');d.className='hc-item';
+    d.innerHTML='<span class="t"><b>'+esc(p.series)+'</b><span>'+esc(p.season)+' · 首集「'+esc(p.title)+'」</span></span>'
+      +'<button onclick="startFromHome('+i+',this)">创建这个视频</button>';
+    list.appendChild(d);
+  });
 }
 function showApp(){
   document.getElementById('homeView').style.display='none';
@@ -686,18 +696,17 @@ function busyStop(btn,restore){
   }
   if(btn){btn.disabled=false;btn.textContent=restore||'';}
 }
-async function startFromHome(btn){
+async function startFromHome(idx,btn){
+  const p=(S.home.proposals||[])[idx];
+  if(!p){alert('请先选一个候选');return;}
   const body={type:'start_project',
-    series:document.getElementById('hcSeries').value,
-    season:document.getElementById('hcSeason').value,
-    title:document.getElementById('hcTitle').value||'第一集',
-    topic:''};
+    series:p.series,season:p.season,title:p.title,topic:''};
   busyStart(btn,'创建中…','AI 正在调研你的选题想法并建档…');
   try{
     S=await api('/api/action',body);
-    busyStop(btn,'开始创建视频');
+    busyStop(btn,'创建这个视频');
     showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();renderLLM();renderKeyStatus();
-  }catch(e){busyStop(btn,'开始创建视频');alert(e.message);}
+  }catch(e){busyStop(btn,'创建这个视频');alert(e.message);}
 }
 async function pickProject(id){
   try{S=await api('/api/action',{type:'pick_project',episode:id});showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();}
