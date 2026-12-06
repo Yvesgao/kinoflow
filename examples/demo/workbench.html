@@ -53,6 +53,28 @@
   .app-header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--card);gap:10px;flex-wrap:wrap}
   .app-header .title{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
   .app-header .ver{font-size:11px;color:var(--muted);background:var(--gray-bg);padding:2px 9px;border-radius:10px}
+  /* 横向工作流板 */
+  .board-strip{border-bottom:1px solid var(--line);background:var(--card);flex:none}
+  .bs-head{display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid var(--line);font-size:12px}
+  .bs-head b{font-size:12.5px}
+  .gate-txt{font-size:11px;color:var(--muted);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gate-txt.bad{color:var(--amber)}
+  .board-scroll{display:flex;gap:0;overflow-x:auto;padding:8px 10px;max-height:170px}
+  .stage-col{min-width:140px;flex:1 0 140px;padding:0 5px;position:relative}
+  .stage-col:not(:last-child):after{content:"→";position:absolute;right:-6px;top:2px;color:var(--gray);font-size:12px}
+  .stage-head{display:flex;align-items:center;gap:5px;padding:3px 7px;border-radius:6px;background:var(--gray-bg);margin-bottom:5px}
+  .stage-head b{font-size:11px} .stage-head span{font-size:10px;color:var(--muted)}
+  .art{display:flex;align-items:center;gap:6px;padding:5px 7px;border:1px solid var(--line);border-radius:7px;margin-bottom:4px;cursor:pointer;background:var(--card);transition:.15s}
+  .art:hover{border-color:var(--blue)}
+  .art.sel{border-color:var(--blue);background:var(--blue-bg)}
+  .art .ico{font-size:12px;width:15px;text-align:center;flex:none}
+  .art .nm{flex:1;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .art .ver{font-size:9px;color:var(--muted)}
+  .dot{width:6px;height:6px;border-radius:50%;flex:none}
+  .s-confirmed .dot{background:var(--green)} .s-reviewing .dot{background:var(--blue)}
+  .s-stale .dot{background:var(--amber)} .s-draft .dot{background:var(--gray)}
+  .s-stale{background:var(--amber-bg)} .s-reviewing{background:var(--blue-bg)}
+
   .wb-body{flex:1;display:grid;grid-template-columns:250px 290px minmax(0,1fr);min-height:0}
 
   /* 左：项目管理树 项目 › 季 › 集 */
@@ -176,10 +198,10 @@
     <div class="home-log" id="homeLog"></div>
     <div class="home-composer">
       <div id="homeConfirm" class="home-confirm">
-        <span class="hint" style="flex:1;min-width:200px">准备创建：系列</span>
-        <input id="hcSeries" placeholder="系列名" value="我的视频项目">
-        <input id="hcSeason" placeholder="季名" value="第一季">
-        <input id="hcTitle" placeholder="集标题">
+        <span class="hint" style="flex:1;min-width:200px">AI 拟好的项目结构（可改）：</span>
+        <input id="hcSeries" placeholder="系列名">
+        <input id="hcSeason" placeholder="季名">
+        <input id="hcTitle" placeholder="首集标题">
         <button class="primary" onclick="startFromHome()">开始创建视频</button>
       </div>
       <div class="home-input-wrap">
@@ -200,6 +222,18 @@
       <button onclick="goHomeUI()">← 返回首页</button>
     </div>
   </div>
+
+  <!-- 横向工作流工件树 -->
+  <section class="board-strip">
+    <div class="bs-head">
+      <b>工作流 · 工件树</b>
+      <span class="hint">横向 = 流程步骤 · 点工件在右侧编辑</span>
+      <span class="gate-txt" id="gateTxt"></span>
+      <button id="mergeBtn" onclick="tryMerge()">重新融合</button>
+    </div>
+    <div class="board-scroll" id="board"></div>
+  </section>
+
   <div class="wb-body">
     <!-- 左：项目管理树 项目 › 季 › 集 -->
     <section class="tree-card">
@@ -329,7 +363,28 @@ async function refresh(){
 }
 function renderAll(){
   if(S.home.mode==='home'){showHome();}
-  else{showApp();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();}
+  else{showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();}
+}
+/* 横向工作流工件树 */
+function renderBoard(){
+  const b=document.getElementById('board');if(!b)return;b.innerHTML='';
+  STAGES.forEach(st=>{
+    const col=document.createElement('div');col.className='stage-col';
+    let h='<div class="stage-head"><b>'+st.id+'</b><span>'+st.name+'</span></div>';
+    st.items.forEach(k=>{
+      const a=art(k);
+      h+='<div class="art s-'+a.status+(selArtifact===k?' sel':'')+'" onclick="selectArtifact(\''+k+'\',null)">'
+       +'<span class="dot"></span><span class="ico">'+ico(k)+'</span>'
+       +'<span class="nm">'+a.name+'</span><span class="ver">'+a.version+'</span></div>';
+    });
+    col.innerHTML=h;b.appendChild(col);
+  });
+}
+function renderGate(){
+  const g=document.getElementById('gateTxt');if(!g)return;
+  g.textContent=S.gate.ok?'确认门通过':'确认门拦截：'+S.gate.reason;
+  g.className='gate-txt'+(S.gate.ok?'':' bad');
+  const mb=document.getElementById('mergeBtn');if(mb)mb.disabled=!S.gate.ok;
 }
 function art(k){return S.artifacts.find(a=>a.id===k);}
 function ver(k,v){return (art(k).versions||[]).find(x=>x.version===v);}
@@ -356,9 +411,15 @@ function showHome(){
       +(eps.length>4?' 等':'')
       +'<span class="pick" onclick="pickProject(\''+eps[0].id+'\')" style="margin-left:8px">进入工作台 →</span>';
   }else box.style.display='none';
-  // 聊过天 → 显示创建确认条
-  const talked=(S.home.messages||[]).some(m=>m.who==='客户');
-  document.getElementById('homeConfirm').classList.toggle('show',talked);
+  // AI 拟好项目结构（聊过几句后）→ 显示确认条，AI 值预填
+  const prop=S.home.proposal;
+  const talked=prop&&(S.home.messages||[]).some(m=>m.who==='客户');
+  document.getElementById('homeConfirm').classList.toggle('show',!!talked);
+  if(talked){
+    document.getElementById('hcSeries').value=prop.series||'';
+    document.getElementById('hcSeason').value=prop.season||'';
+    document.getElementById('hcTitle').value=prop.title||'';
+  }
 }
 function showApp(){
   document.getElementById('homeView').style.display='none';
@@ -381,11 +442,11 @@ async function startFromHome(){
     season:document.getElementById('hcSeason').value,
     title:document.getElementById('hcTitle').value||'第一集',
     topic:''};
-  try{S=await api('/api/action',body);showApp();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();}
+  try{    S=await api('/api/action',body);showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();}
   catch(e){alert(e.message);}
 }
 async function pickProject(id){
-  try{S=await api('/api/action',{type:'pick_project',episode:id});showApp();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();}
+  try{S=await api('/api/action',{type:'pick_project',episode:id});showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();}
   catch(e){alert(e.message);}
 }
 async function goHomeUI(){
@@ -650,7 +711,7 @@ async function createProject(){
     S=await api('/api/action',body);
     closeNewProject();
     S.home.mode='workbench';
-    showApp();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();
+    showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();
   }catch(e){ alert(e.message); }
 }
 function addSeasonUI(){
