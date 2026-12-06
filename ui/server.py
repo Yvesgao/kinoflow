@@ -25,7 +25,7 @@ from core.gate import ConfirmGate
 from core.thread import IntentRouter, Thread
 from core.timeline import TimelineIndex
 from core.project import Episode
-from core.llm import LLMAdapter, LLMConfigError, LLMCallError, build_messages
+from core.llm import LLMAdapter, LLMConfigError, LLMCallError, build_messages, DEFAULT_CONFIG as LLM_CFG
 from core.ledger import Ledger
 from tools.scriptlab import ScriptLab, count_chars
 from tools.tts import TTSGenerator
@@ -502,7 +502,9 @@ class Workbench:
                                 title=ep.title),
                 "llm": {"models": self.llm.available_models(),
                         "current": self.llm.model or "",
-                        "configured": self.llm.is_configured()},
+                        "configured": self.llm.is_configured(),
+                        "key_set": bool(self.llm.api_key),
+                        "base_url": self.llm.base_url},
                 "usage": self._usage(),
                 "home": {"messages": self.home_messages,
                          "proposal": self.home.get("proposal"),
@@ -597,6 +599,8 @@ class Workbench:
         if ep and ep in self.episodes:
             self.switch_episode(ep)
 
+        if kind == "save_settings":
+            return self.save_settings(body)
         if kind == "switch_model":
             return self.switch_model(body)
         if kind == "home_chat":
@@ -728,6 +732,31 @@ class Workbench:
                           out["completion_chars"], out["cost"], True)
         self.log.append("LLM 调用完成 · 费用 ¥%.4f" % out["cost"])
         return out["text"]
+
+    def save_settings(self, body):
+        """系统设置：写 profiles/llm.local.json（gitignore，不进仓库）。"""
+        base_url = (body.get("base_url") or "").strip().rstrip("/")
+        api_key = (body.get("api_key") or "").strip()
+        model = (body.get("model") or "").strip()
+        if not base_url or not model:
+            return 400, {"error": "base_url 与 model 必填（key 可留空沿用旧值）"}
+        if not api_key:
+            api_key = self.llm.api_key  # 未填 key 时沿用旧值
+        if not api_key:
+            return 409, {"error": "api_key 不能为空——请填写云端平台密钥"}
+        cfg = {"base_url": base_url, "api_key": api_key,
+               "model": model, "price_per_1k_tokens": 0.5}
+        try:
+            os.makedirs(os.path.dirname(LLM_CFG), exist_ok=True)
+            with open(LLM_CFG, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, ensure_ascii=False, indent=1)
+        except OSError as e:
+            return 502, {"error": "配置写入失败：%s" % e}
+        # 重新加载适配器
+        self.llm = LLMAdapter()
+        self.log.append("系统设置已保存：%s · %s" % (base_url, model))
+        self._save()
+        return 200, self.state()
 
     def switch_model(self, body):
         model_id = (body.get("model") or "").strip()
