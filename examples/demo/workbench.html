@@ -55,6 +55,8 @@
   .hmsg.user{display:flex;justify-content:flex-end;gap:9px}
   .hmsg.user .uava{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#059669,#2563eb);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px}
   .hmsg.user .bubble{background:var(--blue-bg);border-radius:12px 2px 12px 12px;padding:9px 13px;color:#1e3a8a}
+  @keyframes userFlash{0%{background:rgba(37,99,235,.22)}100%{background:transparent}}
+  .hmsg.user.flash{animation:userFlash 1.6s ease-out 2}
   .home-composer{border-top:1px solid var(--line);padding:12px 0;background:linear-gradient(180deg,transparent,var(--bg) 30%)}
   .home-input-wrap{display:flex;gap:8px;align-items:flex-end;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 14px;background:var(--card)}
   .home-input-wrap textarea{flex:1;border:none;resize:none;height:44px;padding:6px 2px;font-size:13.5px;background:transparent}
@@ -610,9 +612,15 @@ async function sendHome(){
   const log=document.getElementById('homeLog');
   // 用户的消息先上对话列表
   const mine=document.createElement('div');
-  mine.className='hmsg user';
+  mine.className='hmsg user flash';
   mine.innerHTML='<div class="bubble">'+esc(t)+'</div><div class="uava">我</div>';
   log.appendChild(mine);
+  // 滚动定位到这条消息 + 闪烁体现"文字上去了"
+  setTimeout(()=>{
+    mine.scrollIntoView({behavior:'smooth',block:'nearest'});
+    const bar=document.querySelector('.home-chat');
+    if(bar)bar.scrollTop=bar.scrollHeight;
+  },30);
   // 然后 AI 思考气泡跟在用户消息下面
   const thinking=document.createElement('div');
   thinking.className='hmsg ai';
@@ -956,10 +964,11 @@ async function sendChatWith(k,text){
   const log=document.getElementById('chat');
   // 用户的消息先上对话列表
   const mine=document.createElement('div');
-  mine.className='msg user';
+  mine.className='msg user flash';
   mine.innerHTML='<div class="who"><span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#059669,#2563eb);color:#fff;font-size:9px;text-align:center;line-height:18px;margin-right:5px;vertical-align:-4px">我</span>客户</div>'
     +'<div class="bubble">'+esc(text)+'</div>';
   log.appendChild(mine);
+  setTimeout(()=>{mine.scrollIntoView({behavior:'smooth',block:'nearest'});},30);
   const thinking=document.createElement('div');
   thinking.className='msg ai';
   thinking.innerHTML='<div class="who">AI</div><div class="bubble" style="color:var(--muted)">AI 正在思考…</div>';
