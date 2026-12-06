@@ -41,7 +41,8 @@
   .hmsg.ai{display:flex;gap:9px}
   .hmsg.ai .ava{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#7c3aed);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px}
   .hmsg.ai .bubble{background:var(--card);border:1px solid var(--line);border-radius:2px 12px 12px 12px;padding:9px 13px}
-  .hmsg.user{margin-left:auto}
+  .hmsg.user{display:flex;justify-content:flex-end;gap:9px}
+  .hmsg.user .uava{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#059669,#2563eb);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px}
   .hmsg.user .bubble{background:var(--blue-bg);border-radius:12px 2px 12px 12px;padding:9px 13px;color:#1e3a8a}
   .home-composer{border-top:1px solid var(--line);padding:12px 0;background:linear-gradient(180deg,transparent,var(--bg) 30%)}
   .home-input-wrap{display:flex;gap:8px;align-items:flex-end;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 14px;background:var(--card)}
@@ -483,7 +484,7 @@ function showHome(){
   (S.home.messages||[]).forEach(m=>{
     const e=document.createElement('div');
     e.className='hmsg '+(m.who==='AI'?'ai':'user');
-    e.innerHTML=(m.who==='AI'?'<div class="ava">K</div>':'')+'<div class="bubble">'+m.text+'</div>';
+    e.innerHTML=(m.who==='AI'?'<div class="ava">K</div>':'<div class="uava">我</div>')+'<div class="bubble">'+m.text+'</div>';
     log.appendChild(e);
   });
   log.scrollTop=log.scrollHeight;
@@ -678,6 +679,12 @@ function renderChat(){
   (S.threads[selArtifact]||[]).forEach(m=>{
     const e=document.createElement('div');e.className='msg '+(m.who==='AI'?'ai':'user');
     e.innerHTML='<div class="who">'+m.who+'</div><div class="bubble">'+m.text+'</div>';
+    if(m.who!=='AI'){
+      const av=document.createElement('span');
+      av.style.cssText='display:inline-block;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#059669,#2563eb);color:#fff;font-size:9px;text-align:center;line-height:18px;margin-right:5px;vertical-align:-4px';
+      av.textContent='我';
+      e.querySelector('.who').insertBefore(av,e.querySelector('.who').firstChild);
+    }
     el.appendChild(e);
   });
   el.scrollTop=el.scrollHeight;
