@@ -1,0 +1,6 @@
+{
+  "base_url": "https://api-maas.teleai.com.cn/v1",
+  "api_key": "sk-P6X8HePZm1JBErD9c9FUheIb6gxwfgN9iyocXl2i7IUVZG37YMJr",
+  "model": "xing4.1-preview",
+  "price_per_1k_tokens": 0.5
+}
