@@ -24,8 +24,13 @@
   /* ================= 首页（DeepSeek 式初始对话） ================= */
   #homeView{height:100vh;display:flex;flex-direction:column;align-items:center}
   .home-top{width:100%;max-width:760px;padding:26px 20px 0;display:flex;justify-content:space-between;align-items:center}
-  .home-brand{font-size:17px;font-weight:600;display:flex;align-items:center;gap:8px}
-  .home-brand .logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#2563eb,#7c3aed);display:inline-block}
+  .home-brand{font-size:17px;font-weight:600;display:flex;align-items:center;gap:10px}
+  .logo-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;box-shadow:0 4px 14px rgba(37,99,235,.25)}
+  .brand-name{font-size:17px;font-weight:700;line-height:1.2}
+  .brand-slogan{font-size:11px;color:var(--muted);font-weight:400}
+  .home-suggest{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:14px}
+  .home-suggest span{font-size:12px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:5px 13px;cursor:pointer;transition:.15s}
+  .home-suggest span:hover{border-color:var(--blue);color:var(--blue);background:var(--blue-bg)}
   .gear{border:1px solid var(--line);background:var(--card);border-radius:8px;width:32px;height:32px;font-size:14px}
   .gear:hover{border-color:var(--blue);color:var(--blue)}
   .set-status{font-size:11px;padding:2px 9px;border-radius:10px;background:var(--gray-bg);color:var(--muted)}
@@ -204,7 +209,13 @@
 <!-- ================= 首页：DeepSeek 式初始对话 ================= -->
 <div id="homeView">
   <div class="home-top">
-    <div class="home-brand"><span class="logo"></span>KinoFlow</div>
+    <div class="home-brand">
+      <span class="logo-mark">K</span>
+      <div>
+        <div class="brand-name">KinoFlow</div>
+        <div class="brand-slogan">把一个想法，变成一支视频</div>
+      </div>
+    </div>
     <div style="display:flex;gap:8px;align-items:center">
       <span class="set-status" id="keyStatus"></span>
       <button class="gear" onclick="showSettings()" title="系统设置 · 配置云端模型">⚙</button>
@@ -212,6 +223,7 @@
   </div>
   <div class="home-chat">
     <div class="home-log" id="homeLog"></div>
+    <div class="home-suggest" id="homeSuggest"></div>
     <div class="home-composer">
       <div class="home-tools">
         <select id="homeModelSel" onchange="switchModel()"></select>
@@ -424,7 +436,13 @@ function typewrite(el,text,speed){
 }
 async function refresh(){
   S=await api('/api/state?episode='+encodeURIComponent(S&&S.project?S.project.current:'EP01'));
-  if(!selVersion)selVersion=(art(selArtifact).versions[0]||{}).version||null;
+  // 切集后默认工件可能未生成 → 自动切到当前集第一个工件
+  if(!art(selArtifact)){
+    const first=(S.artifacts||[])[0];
+    selArtifact=first?first.id:null;
+    selVersion=first&&(first.versions||[])[0]?first.versions[0].version:null;
+  }
+  if(!selVersion&&selArtifact){const vs=(art(selArtifact).versions||[]);selVersion=(vs[0]||{}).version||null;}
   renderAll();
 }
 function renderAll(){
@@ -460,6 +478,7 @@ function showHome(){
   document.getElementById('homeView').style.display='flex';
   document.getElementById('appView').style.display='none';
   renderLLM();renderKeyStatus();
+  renderSuggest();
   const log=document.getElementById('homeLog');log.innerHTML='';
   (S.home.messages||[]).forEach(m=>{
     const e=document.createElement('div');
@@ -492,6 +511,40 @@ function showApp(){
   document.getElementById('appView').style.display='flex';
 }
 function allEps(){const out=[];S.project.seasons.forEach(s=>s.episodes.forEach(e=>out.push(e)));return out;}
+
+/* 首页建议气泡：AI 拟的选题建议 + 视频制作相关鼓励语轮播 */
+const SUGGEST=[
+  '试试：深海生物为什么会发光',
+  '试试：这几年 AI 攻破了哪些数学难题',
+  '试试：古人如何预测天气',
+  '试试：你的身体里住着多少微生物',
+];
+const CHEERS=[
+  '每支好视频，都从一个「不成熟」的想法开始',
+  '别等灵感，写下它——AI 帮你把它变成片',
+  '选题可以很窄：一集只讲清一件事',
+  '从你最熟悉的领域开始，讲给外行听',
+];
+let cheerIdx=0;
+function renderSuggest(){
+  const box=document.getElementById('homeSuggest');if(!box)return;
+  box.innerHTML='';
+  SUGGEST.slice(0,3).forEach(t=>{
+    const s=document.createElement('span');s.textContent=t;
+    s.setAttribute('onclick','homeInput.value=this.textContent.replace(/^试试：/,\'\')');
+    box.appendChild(s);
+  });
+  const cheer=document.createElement('span');
+  cheer.style.color='var(--violet)';
+  cheer.textContent=CHEERS[cheerIdx];
+  cheer.setAttribute('onclick','nextCheer()');
+  box.appendChild(cheer);
+}
+function nextCheer(){
+  cheerIdx=(cheerIdx+1)%CHEERS.length;
+  renderSuggest();
+}
+setInterval(()=>{if(document.getElementById('homeView').style.display!=='none')nextCheer();},6000);
 
 /* ---- 首页对话 ---- */
 function homeEnter(e){
@@ -643,7 +696,9 @@ function renderProj(){
 /* 模型下拉 + 上下文用量 */
 function renderLLM(){
   const models=S.llm.models||[];
-  const cur=S.llm.current||'';
+  let cur=S.llm.current||'';
+  if(cur&&!models.some(m=>m.id===cur))cur='';   // 当前模型不在列表 → 兜底
+  if(!cur&&models.length)cur=models[0].id;      // 空 → 默认选第一个
   [['modelSel','工作台'],['homeModelSel','首页']].forEach(([id])=>{
     const el=document.getElementById(id);if(!el)return;
     el.innerHTML=models.map(m=>'<option value="'+m.id+'"'+(m.id===cur?' selected':'')+'>'+m.vendor+' · '+m.id+'</option>').join('');
@@ -695,6 +750,10 @@ async function saveSettings(){
 /* ---- 工件编辑窗 ---- */
 function renderInspector(){
   const k=selArtifact,a=art(k),v=ver(k,selVersion),el=document.getElementById('inspector');
+  if(!a){   // 工件不存在（切集后默认工件未生成）——防御，不崩渲染链
+    el.innerHTML='<div class="hint">「'+k+'」还没生成——点「生成下一步」或从左侧选一个已生成的工件。</div>';
+    return;
+  }
   if(!v){
     el.innerHTML='<div class="hint">⚠ 版本数据缺失：'+k+' / '+selVersion+'</div>';
     return;
