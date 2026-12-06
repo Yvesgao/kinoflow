@@ -639,7 +639,10 @@ async function saveSettings(){
 /* ---- 工件编辑窗 ---- */
 function renderInspector(){
   const k=selArtifact,a=art(k),v=ver(k,selVersion),el=document.getElementById('inspector');
-  if(!v)return;
+  if(!v){
+    el.innerHTML='<div class="hint">⚠ 版本数据缺失：'+k+' / '+selVersion+'（按 F12 看控制台）</div>';
+    return;
+  }
   let h='<div class="art-head"><span>'+ico(k)+'</span><span class="big">'+a.name+'</span><span class="state">'+LABEL[a.status]+'</span></div>';
   h+='<div class="verline">版本 <b>'+v.version+'</b> · '+v.ts.slice(0,16)+' · 项目版本 <b>'+S.project_version+'</b></div>';
   if(k==='project'){
@@ -717,10 +720,13 @@ function renderInspector(){
 
 /* ---- 操作 ---- */
 function selectArtifact(k,v){
+  if(!art(k)){console.error('selectArtifact: 工件不存在',k);return;}
   selArtifact=k;
   if(v)selVersion=v;
   else{const vs=art(k).versions||[];selVersion=(vs[0]||{}).version||null;}
-  stopPlay();renderAll();
+  stopPlay();
+  try{renderInspector();}catch(e){console.error('renderInspector 失败',e);}
+  try{renderChat();renderChips();renderBoard();renderTree();renderFiles();renderProj();renderGate();renderLLM();renderKeyStatus();}catch(e){console.error('renderAll 部分失败',e);}
 }
 async function sendChatWith(k,text){
   try{ await api('/api/action',{type:'chat',artifact:k,text:text}); await refresh(); }
