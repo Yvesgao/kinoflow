@@ -524,8 +524,9 @@ function showHome(){
   (S.home.messages||[]).forEach(m=>{
     const e=document.createElement('div');
     e.className='hmsg '+(m.who==='AI'?'ai':'user');
-    e.innerHTML=(m.who==='AI'?'<div class="ava">K</div>':'<div class="uava">我</div>')
-      +'<div class="bubble">'+(m.who==='AI'?mdRender(m.text):esc(m.text))+'</div>';
+    e.innerHTML=(m.who==='AI'?'<div class="ava">K</div>':'')
+      +'<div class="bubble">'+(m.who==='AI'?mdRender(m.text):esc(m.text))+'</div>'
+      +(m.who==='AI'?'':'<div class="uava">我</div>');
     log.appendChild(e);
   });
   log.scrollTop=log.scrollHeight;
@@ -610,7 +611,7 @@ async function sendHome(){
   // 用户的消息先上对话列表
   const mine=document.createElement('div');
   mine.className='hmsg user';
-  mine.innerHTML='<div class="uava">我</div><div class="bubble">'+esc(t)+'</div>';
+  mine.innerHTML='<div class="bubble">'+esc(t)+'</div><div class="uava">我</div>';
   log.appendChild(mine);
   // 然后 AI 思考气泡跟在用户消息下面
   const thinking=document.createElement('div');
