@@ -289,9 +289,9 @@
             <div class="chips" id="chips"></div>
             <textarea id="chatInput" class="chat-input" placeholder="对当前工件提修改要求，AI 直接改它…（Enter 发送 · Shift+Enter 换行）" onkeydown="chatEnter(event)"></textarea>
             <div class="chat-actions">
-              <button class="primary" onclick="sendChat()">发送</button>
+              <button class="primary" id="chatSend" onclick="sendChat()">发送</button>
               <button onclick="confirmCurrent()">确认工件</button>
-              <button onclick="recalc()">重新生成下游</button>
+              <button id="advanceBtn" onclick="advanceStep()">生成下一步</button>
             </div>
           </div>
         </div>
@@ -405,12 +405,22 @@ let S=null,selArtifact='vo_text',selVersion=null,pinned=false,cueTarget=72.2;
 let playTimer=null,playPos=0;
 let folded={},treeOpen={};   // 文件浏览器折叠 / 项目树展开
 
-async function api(path,body){
-  const opt=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{};
+async function api(path,body,signal){
+  const opt=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal}:{signal};
   const r=await fetch(path,opt);
   const data=await r.json();
   if(!r.ok)throw new Error(data.error||('HTTP '+r.status));
   return data;
+}
+/* 打字机：AI 回复逐字显现 */
+function typewrite(el,text,speed){
+  if(!el)return;
+  el.textContent='';
+  let i=0;
+  const timer=setInterval(()=>{
+    el.textContent=text.slice(0,++i);
+    if(i>=text.length)clearInterval(timer);
+  },speed||16);
 }
 async function refresh(){
   S=await api('/api/state?episode='+encodeURIComponent(S&&S.project?S.project.current:'EP01'));
@@ -428,7 +438,7 @@ function renderBoard(){
     const col=document.createElement('div');col.className='stage-col';
     let h='<div class="stage-head"><b>'+st.id+'</b><span>'+st.name+'</span></div>';
     st.items.forEach(k=>{
-      const a=art(k);
+      const a=art(k);if(!a)return;   // 未生成的工件不显示（从零建档）
       h+='<div class="art s-'+a.status+(selArtifact===k?' sel':'')+'" onclick="selectArtifact(\''+k+'\',null)">'
        +'<span class="dot"></span><span class="ico">'+ico(k)+'</span>'
        +'<span class="nm">'+a.name+'</span><span class="ver">'+a.version+'</span></div>';
@@ -487,26 +497,40 @@ function allEps(){const out=[];S.project.seasons.forEach(s=>s.episodes.forEach(e
 function homeEnter(e){
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendHome();}
 }
+let homeAbort=null;
 async function sendHome(){
   const el=document.getElementById('homeInput'),t=el.value.trim();if(!t)return;
+  el.value='';   // 发送即清空输入框
   const btn=document.getElementById('homeSend');
-  btn.disabled=true;btn.textContent='…';
-  // 缓冲：AI 思考中提示
+  homeAbort=new AbortController();
+  btn.textContent='■';btn.title='停止生成';
+  btn.setAttribute('onclick','stopHome()');
   const log=document.getElementById('homeLog');
   const thinking=document.createElement('div');
   thinking.className='hmsg ai';
   thinking.innerHTML='<div class="ava">K</div><div class="bubble" style="color:var(--muted)">AI 正在思考…</div>';
   log.appendChild(thinking);log.scrollTop=log.scrollHeight;
   try{
-    S=await api('/api/action',{type:'home_chat',text:t});
+    S=await api('/api/action',{type:'home_chat',text:t},homeAbort.signal);
     thinking.remove();
     showHome();
+    // AI 最新回复打字机显现
+    const bubbles=document.querySelectorAll('#homeLog .hmsg.ai .bubble');
+    const last=bubbles[bubbles.length-1];
+    const msgs=S.home.messages||[];
+    const lastAi=[...msgs].reverse().find(m=>m.who==='AI');
+    if(last&&lastAi)typewrite(last,lastAi.text,14);
   }catch(e){
     thinking.remove();
-    alert(e.message);
+    if(e.name!=='AbortError')alert(e.message);
   }finally{
-    btn.disabled=false;btn.textContent='↑';
+    btn.textContent='↑';btn.title='发送';
+    btn.setAttribute('onclick','sendHome()');
+    homeAbort=null;
   }
+}
+function stopHome(){
+  if(homeAbort)homeAbort.abort();
 }
 async function startFromHome(btn){
   if(btn){btn.disabled=true;btn.textContent='创建中…';}
@@ -768,18 +792,34 @@ function selectArtifact(k,v){
 function chatEnter(e){
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}
 }
+let chatAbort=null;
 async function sendChatWith(k,text){
   const log=document.getElementById('chat');
   const thinking=document.createElement('div');
   thinking.className='msg ai';
   thinking.innerHTML='<div class="who">AI</div><div class="bubble" style="color:var(--muted)">AI 正在思考…</div>';
   log.appendChild(thinking);log.scrollTop=log.scrollHeight;
+  chatAbort=new AbortController();
+  const btn=document.getElementById('chatSend');
+  if(btn){btn.textContent='■';btn.setAttribute('onclick','stopChat()');}
   try{
-    await api('/api/action',{type:'chat',artifact:k,text:text});
+    S=await api('/api/action',{type:'chat',artifact:k,text:text},chatAbort.signal);
     await refresh();
-  }catch(e){ alert(e.message); }
-  finally{ if(thinking.parentNode)thinking.remove(); }
+    // AI 最新回复打字机
+    const bubbles=document.querySelectorAll('#chat .msg.ai .bubble');
+    const last=bubbles[bubbles.length-1];
+    const msgs=(S.threads[k]||[]);
+    const lastAi=[...msgs].reverse().find(m=>m.who==='AI');
+    if(last&&lastAi)typewrite(last,lastAi.text,12);
+  }catch(e){
+    if(e.name!=='AbortError')alert(e.message);
+  }finally{
+    if(thinking.parentNode)thinking.remove();
+    if(btn){btn.textContent='发送';btn.setAttribute('onclick','sendChat()');}
+    chatAbort=null;
+  }
 }
+function stopChat(){if(chatAbort)chatAbort.abort();}
 async function sendChat(){
   const el=document.getElementById('chatInput'),t=el.value.trim();if(!t)return;
   el.value='';await sendChatWith(selArtifact,t);
@@ -788,6 +828,10 @@ function quick(t){document.getElementById('chatInput').value=t;sendChat();}
 async function confirmCurrent(){
   try{ await api('/api/action',{type:'confirm',artifact:selArtifact}); await refresh(); }
   catch(e){ alert(e.message); }
+}
+async function advanceStep(){
+  try{S=await api('/api/action',{type:'advance'});renderAll();}
+  catch(e){alert(e.message);}
 }
 async function recalc(){
   try{ await api('/api/action',{type:'recalc',artifact:selArtifact}); await refresh(); }
