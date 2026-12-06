@@ -137,16 +137,17 @@ class Workbench:
                 self.log.append("状态文件损坏，从种子重建：%s" % str(e)[:60])
         self._seed()
 
-    # ---- 项目管理：新建系列/季/集 ----
+    # ---- 项目管理：系列 → 季 → 集（季/集可增删改名） ----
     def _seed(self):
         self.project_tree = {
             "series": "魔道科普",
-            "season": "第一季",
-            "episodes": [
-                {"id": "EP01", "title": "火从哪里来",
-                 "stage": "选题·脚本已定稿，口播稿 v3"},
-                {"id": "EP02", "title": "火怎么分三六九等",
-                 "stage": "选题·脚本已定稿，口播稿 v1"},
+            "seasons": [
+                {"name": "第一季", "episodes": [
+                    {"id": "EP01", "title": "火从哪里来",
+                     "stage": "选题·脚本已定稿，口播稿 v3"},
+                    {"id": "EP02", "title": "火怎么分三六九等",
+                     "stage": "选题·脚本已定稿，口播稿 v1"},
+                ]},
             ],
         }
         self.episodes = {
@@ -159,16 +160,56 @@ class Workbench:
         }
         self.current = "EP01"
 
-    def new_project(self, body):
-        """新建系列 → 季 → 首集。客户输入选题想法，AI 调研后建集。"""
-        series = (body.get("series") or "新系列").strip()
-        season = (body.get("season") or "第一季").strip()
-        topic = (body.get("topic") or "").strip()
+    def _season_idx(self, name=None, sid=None):
+        seasons = self.project_tree["seasons"]
+        for i, s in enumerate(seasons):
+            if sid is not None and s.get("_sid") == sid:
+                return i
+            if name is not None and s["name"] == name:
+                return i
+        return 0
+
+    def add_season(self, body):
+        name = (body.get("name") or "新季").strip()
+        if any(s["name"] == name for s in self.project_tree["seasons"]):
+            return 409, {"error": "季名已存在：%s" % name}
+        self.project_tree["seasons"].append(
+            {"name": name, "episodes": []})
+        self.log.append("新建季：%s" % name)
+        self._save()
+        return 200, self.state()
+
+    def add_episode(self, body):
+        """向当前（或指定）季加一集。带选题想法则建档为草稿集。"""
+        season_name = (body.get("season") or self.current_season()).strip()
         title = (body.get("title") or "未命名集").strip()
-        if not topic:
-            return 400, {"error": "选题想法不能为空——先从一句话想法开始"}
-        research = self._research(topic)
-        ep_id = "EP%02d" % (len(self.project_tree["episodes"]) + 1)
+        topic = (body.get("topic") or "").strip()
+        seasons = self.project_tree["seasons"]
+        season = None
+        for s in seasons:
+            if s["name"] == season_name:
+                season = s
+                break
+        if season is None:
+            return 404, {"error": "季不存在：%s" % season_name}
+        ep_id = "EP%02d" % (len(self.episodes) + 1)
+        if topic:
+            ep = self._build_episode_from_topic(ep_id, title, topic)
+        else:
+            ep = build_episode(ep_id, title,
+                             "（尚未录入选题想法——在导演台与 AI 讨论后录入）")
+            for aid in ("topic", "script", "vo_text"):
+                ep.artifacts[aid].status = DRAFT
+        season["episodes"].append({"id": ep_id, "title": title,
+                                   "stage": "新建 · 待录入选题想法"})
+        self.episodes[ep_id] = ep
+        self.current = ep_id
+        self.log.append("新建集：%s · %s" % (ep_id, title))
+        self._save()
+        return 200, self.state()
+
+    def _build_episode_from_topic(self, ep_id, title, topic):
+        research = self._research(topic)  # 只调一次
         ep = Episode(ep_id, title)
         for aid, name, kind, deps, ver, content in SEED:
             if aid == "topic":
@@ -178,7 +219,7 @@ class Workbench:
             elif aid == "vo_text":
                 content = topic
             art = Artifact(aid, name, kind, deps, content, ver)
-            art.status = DRAFT if aid in ("topic", "script", "vo_text") else DRAFT
+            art.status = DRAFT
             art.history = []
             ep.add_artifact(art)
         ep.timeline = TimelineIndex(
@@ -190,10 +231,81 @@ class Workbench:
                 "AI", "这是「%s」的独立对话。你在这里提的要求只作用于这个工件。"
                 % ep.artifacts[aid].name)
         ep.thread("topic").say("AI", research)
+        return ep
+
+    def rename_episode(self, body):
+        ep_id = body.get("id")
+        title = (body.get("title") or "").strip()
+        if ep_id not in self.episodes or not title:
+            return 400, {"error": "参数缺失"}
+        self.episodes[ep_id].title = title
+        for s in self.project_tree["seasons"]:
+            for e in s["episodes"]:
+                if e["id"] == ep_id:
+                    e["title"] = title
+        self.log.append("集改名：%s → %s" % (ep_id, title))
+        self._save()
+        return 200, self.state()
+
+    def delete_episode(self, body):
+        ep_id = body.get("id")
+        if ep_id not in self.episodes:
+            return 400, {"error": "集不存在"}
+        if len(self.episodes) <= 1:
+            return 409, {"error": "至少保留一个集"}
+        for s in self.project_tree["seasons"]:
+            s["episodes"] = [e for e in s["episodes"] if e["id"] != ep_id]
+        del self.episodes[ep_id]
+        if self.current == ep_id:
+            self.current = next(iter(self.episodes))
+        self.log.append("已删除集：%s" % ep_id)
+        self._save()
+        return 200, self.state()
+
+    def rename_season(self, body):
+        old = (body.get("old") or "").strip()
+        new = (body.get("new") or "").strip()
+        if not old or not new:
+            return 400, {"error": "参数缺失"}
+        for s in self.project_tree["seasons"]:
+            if s["name"] == old:
+                s["name"] = new
+        self.log.append("季改名：%s → %s" % (old, new))
+        self._save()
+        return 200, self.state()
+
+    def rename_series(self, body):
+        name = (body.get("name") or "").strip()
+        if not name:
+            return 400, {"error": "系列名不能为空"}
+        self.project_tree["series"] = name
+        self.log.append("系列改名：%s" % name)
+        self._save()
+        return 200, self.state()
+
+    def current_season(self):
+        for s in self.project_tree["seasons"]:
+            for e in s["episodes"]:
+                if e["id"] == self.current:
+                    return s["name"]
+        return self.project_tree["seasons"][0]["name"] if self.project_tree["seasons"] else ""
+
+    def new_project(self, body):
+        """新建系列 → 季 → 首集。客户输入选题想法，AI 调研后建集。"""
+        series = (body.get("series") or "新系列").strip()
+        season = (body.get("season") or "第一季").strip()
+        topic = (body.get("topic") or "").strip()
+        title = (body.get("title") or "未命名集").strip()
+        if not topic:
+            return 400, {"error": "选题想法不能为空——先从一句话想法开始"}
+        research = self._research(topic)
+        ep_id = "EP%02d" % (len(self.episodes) + 1)
+        ep = self._build_episode_from_topic(ep_id, title, topic)
         self.episodes[ep_id] = ep
-        self.project_tree = {"series": series, "season": season,
-                            "episodes": [{"id": ep_id, "title": title,
-                                         "stage": "新建 · 选题已录入，待客户确认"}]}
+        self.project_tree = {"series": series, "seasons": [
+            {"name": season, "episodes": [
+                {"id": ep_id, "title": title,
+                 "stage": "新建 · 选题已录入，待客户确认"}]}]}
         self.current = ep_id
         self.log.append("新建项目：%s › %s › %s（选题已录入）" % (series, season, title))
         self._save()
@@ -253,6 +365,7 @@ class Workbench:
                 "log": self.log[-40:],
                 "project": dict(self.project_tree,
                                 current=self.current,
+                                current_season=self.current_season(),
                                 title=ep.title)}
 
     def project_version(self):
@@ -302,7 +415,15 @@ class Workbench:
     def _load(self):
         with open(STATE_FILE, encoding="utf-8") as f:
             data = json.load(f)
-        self.project_tree = data["project_tree"]
+        # 结构迁移：旧版 project_tree 是 {"series","season","episodes"}，
+        # 升级为 {"series","seasons":[{name,episodes}]}
+        pt = data.get("project_tree", {})
+        if "seasons" not in pt and "season" in pt and "episodes" in pt:
+            pt = {"series": pt.get("series", ""),
+                  "seasons": [{"name": pt.get("season", "第一季"),
+                              "episodes": pt.get("episodes", [])}]}
+            data["project_tree"] = pt
+        self.project_tree = pt
         self.current = data["current"]
         for eid, ed in data["episodes"].items():
             ep = Episode.from_dict(ed)
@@ -322,6 +443,18 @@ class Workbench:
 
         if kind == "new_project":
             return self.new_project(body)
+        if kind == "add_season":
+            return self.add_season(body)
+        if kind == "add_episode":
+            return self.add_episode(body)
+        if kind == "rename_episode":
+            return self.rename_episode(body)
+        if kind == "delete_episode":
+            return self.delete_episode(body)
+        if kind == "rename_season":
+            return self.rename_season(body)
+        if kind == "rename_series":
+            return self.rename_series(body)
 
         if art_id is None or art_id not in self.episode.artifacts:
             return 400, {"error": "未知工件：%s" % art_id}
