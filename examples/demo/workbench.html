@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>KinoFlow 工作台原型 · 文件浏览器 + 工件检视器（AI 内置）</title>
+<title>KinoFlow 工作台 · 文件浏览器 + 检视器 + 项目管理器</title>
 <style>
   :root{
     --bg:#f4f6f9; --card:#fff; --line:#e2e6ec; --text:#1f2430; --muted:#737b88;
@@ -23,22 +23,24 @@
   header{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;gap:12px;flex-wrap:wrap}
   header h1{font-size:16px;font-weight:600;margin:0}
   header .sub{color:var(--muted);font-size:12px;margin-left:10px}
-  .proj{display:flex;align-items:center;gap:8px}
-  .proj input{font-size:13px;font-weight:500;padding:5px 9px;width:230px}
-  .proj .ver{font-size:11px;color:var(--muted);background:var(--gray-bg);padding:3px 9px;border-radius:10px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
   .card>h2{font-size:13px;font-weight:600;margin:0;padding:9px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
   .hint{font-size:11px;color:var(--muted);font-weight:400}
 
+  /* 项目管理器导航条 */
   .proj-nav{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;margin-bottom:9px;gap:10px;flex-wrap:wrap}
   .pn-left{display:flex;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap}
-  .pn-series b{font-size:13px}
+  .pn-series{cursor:pointer;font-size:13px}
+  .pn-series:hover b{color:var(--blue)}
   .pn-sep{color:var(--gray)}
-  .pn-eps{display:flex;gap:6px;flex-wrap:wrap}
-  .ep-tab{padding:4px 11px;border:1px solid var(--line);border-radius:14px;cursor:pointer;font-size:12px;background:var(--card);color:var(--muted)}
-  .ep-tab:hover{border-color:var(--blue);color:var(--blue)}
-  .ep-tab.on{border-color:var(--blue);background:var(--blue-bg);color:var(--blue);font-weight:500}
-  .pn-right .hint{font-size:11px}
+  .season-tabs,.ep-tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .stab{padding:4px 11px;border:1px solid var(--line);border-radius:14px;cursor:pointer;font-size:12px;background:var(--card);color:var(--muted)}
+  .stab:hover{border-color:var(--blue);color:var(--blue)}
+  .stab.on{border-color:var(--blue);background:var(--blue-bg);color:var(--blue);font-weight:500}
+  .stab.mini{padding:2px 8px;font-size:11px;border-radius:10px;border-style:dashed;color:var(--muted)}
+  .pn-right{display:flex;gap:6px;align-items:center}
+
+  /* 工作流板 */
   .board{padding:10px 12px;margin-bottom:9px}
   .board-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px;flex-wrap:wrap}
   .board-title b{font-size:13px}
@@ -50,6 +52,7 @@
   .stage-col:not(:last-child):after{content:"→";position:absolute;right:-6px;top:2px;color:var(--gray);font-size:13px}
   .stage-head{display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:6px;background:var(--gray-bg);margin-bottom:6px}
   .stage-head b{font-size:11px} .stage-head span{font-size:10px;color:var(--muted)}
+  .stage-col.ghost{opacity:.35}
   .art{display:flex;align-items:center;gap:6px;padding:6px 7px;border:1px solid var(--line);border-radius:7px;margin-bottom:5px;cursor:pointer;background:var(--card);transition:.15s}
   .art:hover{border-color:var(--blue);box-shadow:0 1px 5px rgba(37,99,235,.12)}
   .art.sel{border-color:var(--blue);background:var(--blue-bg);box-shadow:0 0 0 1px var(--blue) inset}
@@ -60,16 +63,23 @@
   .s-confirmed .dot{background:var(--green)} .s-reviewing .dot{background:var(--blue)}
   .s-stale .dot{background:var(--amber)} .s-draft .dot{background:var(--gray)}
   .s-stale{background:var(--amber-bg)} .s-reviewing{background:var(--blue-bg)}
+  .empty-board{flex:1;display:flex;align-items:center;justify-content:center;padding:26px}
+  .empty-card{text-align:center;border:1px dashed var(--line);border-radius:12px;padding:28px 40px;background:var(--card)}
+  .empty-card h3{margin:0 0 6px;font-size:15px}
+  .empty-card p{margin:0 0 14px;color:var(--muted);font-size:12px}
+  .empty-card .big{font-size:30px}
 
-  /* 主区：文件浏览器 + 检视器（AI 内置） */
-  .main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:9px;align-items:stretch}
+  /* 主区：固定高度，内部各自滚动 */
+  .main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:9px;
+        height:calc(100vh - 305px);min-height:420px;align-items:stretch}
 
-  /* 左：文件浏览器 */
-  .files-card{display:flex;flex-direction:column;min-height:620px}
+  /* 左：文件浏览器（内部滚动） */
+  .files-card{display:flex;flex-direction:column;min-height:0}
   .files-body{flex:1;overflow-y:auto;padding:8px 10px}
-  .grp{margin-bottom:10px}
-  .grp-head{display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;background:var(--gray-bg);margin-bottom:5px;font-size:11px}
+  .grp{margin-bottom:8px}
+  .grp-head{display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;background:var(--gray-bg);margin-bottom:5px;font-size:11px;cursor:pointer}
   .grp-head b{flex:1}
+  .grp-head .fold{font-size:10px;color:var(--muted)}
   .fnode{display:flex;align-items:center;gap:7px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:4px;cursor:pointer;font-size:11px}
   .fnode:hover{border-color:var(--blue)}
   .fnode.sel{border-color:var(--blue);background:var(--blue-bg)}
@@ -77,24 +87,24 @@
   .fnode .fv{font-size:9px;color:var(--muted)}
   .fnode.latest{border-left:3px solid var(--green)}
   .fnode .badge{font-size:9px;color:var(--green);font-weight:600}
+  .fhist{padding-left:10px;border-left:1px dashed var(--line);margin-left:8px}
 
-  /* 右：检视器 = 编辑区 + AI 对话区（同一工件） */
-  .insp-card{display:flex;flex-direction:column;min-height:620px}
-  .insp-split{display:grid;grid-template-columns:minmax(0,1fr) 330px;flex:1;min-height:0}
-  .insp-body{overflow-y:auto;padding:11px 13px;border-right:1px solid var(--line)}
-  .chat-pane{display:flex;flex-direction:column;background:#fbfcfe;min-height:0}
-  .chat-ctx{padding:8px 12px;border-bottom:1px solid var(--line);background:var(--blue-bg);font-size:11px;color:var(--blue)}
-  .chat-log{flex:1;min-height:240px;overflow-y:auto;padding:11px 12px}
-  .msg{margin-bottom:10px;font-size:12px}
+  /* 右：检视器（上，内部滚动）+ AI 对话（下，钉底） */
+  .insp-card{display:flex;flex-direction:column;min-height:0}
+  .insp-body{flex:1;overflow-y:auto;padding:11px 13px}
+  .chat-pane{height:300px;flex:none;display:flex;flex-direction:column;border-top:2px solid var(--line);background:#fbfcfe}
+  .chat-ctx{padding:7px 12px;border-bottom:1px solid var(--line);background:var(--blue-bg);font-size:11px;color:var(--blue)}
+  .chat-log{flex:1;overflow-y:auto;padding:10px 12px;min-height:0}
+  .msg{margin-bottom:9px;font-size:12px}
   .msg .who{font-weight:600;font-size:10px;margin-bottom:3px}
   .msg.ai .who{color:var(--blue)} .msg.user .who{color:var(--green)}
   .msg .bubble{background:var(--gray-bg);border-radius:7px;padding:7px 9px;line-height:1.6}
   .msg.ai .bubble{background:var(--blue-bg)} .msg.user .bubble{background:var(--green-bg)}
-  .chat-foot{border-top:1px solid var(--line);padding:9px 11px}
-  .chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px}
+  .chat-foot{border-top:1px solid var(--line);padding:8px 11px}
+  .chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px}
   .chip{font-size:10.5px;padding:3px 8px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--muted)}
   .chip:hover{border-color:var(--blue);color:var(--blue)}
-  .chat-input{width:100%;resize:none;height:64px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:inherit;font-size:12px}
+  .chat-input{width:100%;resize:none;height:54px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:inherit;font-size:12px}
   .chat-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 
   .art-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
@@ -108,14 +118,14 @@
   .panel{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
   .panel h4{margin:0 0 7px;font-size:12px;font-weight:600}
   .panel label{display:block;font-size:11px;color:var(--muted);margin:6px 0 3px}
-  .ta{width:100%;min-height:110px;resize:vertical;line-height:1.65}
+  .ta{width:100%;min-height:100px;resize:vertical;line-height:1.65}
   .btnrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-  .wave{display:flex;align-items:flex-end;gap:2px;height:52px;padding:4px 2px;border:1px solid var(--line);border-radius:7px;background:var(--gray-bg);overflow:hidden}
+  .wave{display:flex;align-items:flex-end;gap:2px;height:48px;padding:4px 2px;border:1px solid var(--line);border-radius:7px;background:var(--gray-bg);overflow:hidden}
   .wave i{flex:1;background:var(--blue);opacity:.65;border-radius:2px 2px 0 0;min-height:3px}
   .wave.bgm i{background:var(--violet)}
   .progress{height:6px;background:var(--gray-bg);border-radius:4px;overflow:hidden;margin-top:7px}
   .progress div{height:100%;width:0;background:var(--blue);transition:width .09s linear}
-  .preview{position:relative;height:135px;border-radius:8px;overflow:hidden;background:linear-gradient(150deg,#111827,#312e81 60%,#7c3aed);border:1px solid #d1d5db}
+  .preview{position:relative;height:120px;border-radius:8px;overflow:hidden;background:linear-gradient(150deg,#111827,#312e81 60%,#7c3aed);border:1px solid #d1d5db}
   .preview .halo{position:absolute;width:80px;height:80px;border-radius:50%;background:radial-gradient(circle,rgba(250,204,21,.75),rgba(250,204,21,0) 70%);left:38%;top:20%}
   .preview .ridge{position:absolute;left:0;right:0;bottom:0;height:48%;background:linear-gradient(180deg,transparent,#0b1020 55%);clip-path:polygon(0 70%,18% 28%,34% 62%,52% 12%,70% 55%,86% 34%,100% 66%,100% 100%,0 100%)}
   .preview .tag{position:absolute;left:10px;top:8px;color:#e5e7eb;font-size:11px;letter-spacing:1px}
@@ -132,13 +142,13 @@
   .subs-row input{width:100%;padding:4px 6px}
   .banner{padding:7px 10px;border-radius:7px;font-size:11px;margin-bottom:8px}
   .b-ok{background:var(--green-bg);color:var(--green)}
-  .timeline{position:relative;height:44px;border:1px solid var(--line);border-radius:7px;background:linear-gradient(90deg,#f8fafc,#eef2f7);margin-top:7px;cursor:pointer;overflow:hidden}
+  .timeline{position:relative;height:40px;border:1px solid var(--line);border-radius:7px;background:linear-gradient(90deg,#f8fafc,#eef2f7);margin-top:7px;cursor:pointer;overflow:hidden}
   .tl-seg{position:absolute;top:0;bottom:0;border-right:1px solid var(--line);display:flex;align-items:flex-end;padding:3px 6px;font-size:10px;color:var(--muted)}
   .pin{position:absolute;top:5px;width:11px;height:11px;background:var(--blue);border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 
   .popup{position:fixed;inset:0;background:rgba(17,24,39,.36);display:none;align-items:center;justify-content:center;z-index:10}
   .popup.show{display:flex}
-  .popup .box{background:var(--card);border-radius:12px;padding:18px;width:460px;max-width:92vw;box-shadow:0 12px 40px rgba(0,0,0,.2)}
+  .popup .box{background:var(--card);border-radius:12px;padding:18px;width:480px;max-width:92vw;box-shadow:0 12px 40px rgba(0,0,0,.2);max-height:86vh;overflow-y:auto}
   .popup h3{margin:0 0 6px;font-size:15px}
   .popup p{margin:0 0 12px;color:var(--muted);font-size:12px}
   .rel{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;margin-bottom:6px;font-size:12px;cursor:pointer}
@@ -147,33 +157,38 @@
   .numtable{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:10px}
   .numtable th,.numtable td{border:1px solid var(--line);padding:5px 8px;text-align:left}
   .numtable th{background:var(--gray-bg);font-weight:600}
+  /* 项目管理树 */
+  .mgr-season{margin-bottom:12px}
+  .mgr-season h4{margin:0 0 6px;font-size:13px;display:flex;align-items:center;gap:8px}
+  .mgr-ep{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:4px;font-size:12px}
+  .mgr-ep .t{flex:1}
+  .mgr-ep .st{font-size:10px;color:var(--muted)}
+  .mgr-ep button{padding:2px 8px;font-size:11px}
 </style>
 </head>
 <body>
 <div class="app">
   <header>
-    <div><h1>KinoFlow 工作台原型</h1><span class="sub">文件浏览器（左）· 工件检视器（右 · AI 对话内置，一对一）</span></div>
-    <div class="proj" style="cursor:pointer" onclick="selectArtifact('project','v1')" title="点击编辑项目工件">
-      <span class="hint">项目</span>
-      <input id="projName" value="魔道科普 · 第一集：火从哪里来" onclick="event.stopPropagation()">
+    <div><h1>KinoFlow 工作台</h1><span class="sub">文件浏览器 · 工件检视器 · AI 对话（每工件一对一）· 项目管理</span></div>
+    <div class="proj" style="display:flex;align-items:center;gap:8px">
       <span class="ver" id="projVer">v3.0</span>
-      <button onclick="event.stopPropagation();saveProject()">改名</button>
-      <button onclick="reset()">重置</button>
+      <button onclick="selectArtifact('project',null)" title="打开项目工件检视器">✎ 编辑项目名</button>
     </div>
   </header>
 
-  <!-- 项目管理器：系列 → 季 → 集 -->
+  <!-- 项目管理器：系列 › 季 › 集，可增删改名 -->
   <section class="card proj-nav">
     <div class="pn-left">
-      <span class="pn-series">📁 <b id="pnSeries"></b></span>
+      <span class="pn-series" onclick="editSeries()" title="点击改名系列">📁 <b id="pnSeries"></b> ✎</span>
       <span class="pn-sep">›</span>
-      <span class="pn-season" id="pnSeason"></span>
+      <span class="season-tabs" id="seasonTabs"></span>
       <span class="pn-sep">›</span>
-      <span class="pn-eps" id="pnEps"></span>
+      <span class="ep-tabs" id="epTabs"></span>
     </div>
     <div class="pn-right">
-      <span class="hint" id="pnStage"></span>
-      <button onclick="showNewProject()">＋ 新建项目</button>
+      <button onclick="addSeasonUI()">＋ 新季</button>
+      <button onclick="addEpisodeUI()">＋ 新集</button>
+      <button onclick="showManager()">项目管理</button>
     </div>
   </section>
 
@@ -189,32 +204,59 @@
   </section>
 
   <div class="main">
-    <!-- 左：文件浏览器 -->
+    <!-- 左：文件浏览器（内部滚动，历史折叠） -->
     <section class="card files-card">
-      <h2>文件浏览器 <span class="hint">历史与最新版本 · 点文件即选中</span></h2>
+      <h2>文件浏览器 <span class="hint">最新置顶 · 点文件即选中 · 点组名折叠</span></h2>
       <div class="files-body" id="files"></div>
     </section>
 
-    <!-- 右：工件检视器（编辑区 + AI 对话区，同一工件） -->
+    <!-- 右：上=检视器（内部滚动），下=AI 对话（钉底可操作） -->
     <section class="card insp-card">
-      <h2>工件检视器 <span class="hint">左半：手工编辑 / 审听 / 预览 · 右半：与这个工件的 AI 对话</span></h2>
-      <div class="insp-split">
-        <div class="insp-body" id="inspector"></div>
-        <div class="chat-pane">
-          <div class="chat-ctx" id="chatCtx">💬 与「口播稿」的 AI 对话</div>
-          <div class="chat-log" id="chat"></div>
-          <div class="chat-foot">
-            <div class="chips" id="chips"></div>
-            <textarea id="chatInput" class="chat-input" placeholder="对当前工件提修改要求，AI 直接改它…"></textarea>
-            <div class="chat-actions">
-              <button class="primary" onclick="sendChat()">发送</button>
-              <button onclick="confirmCurrent()">确认工件</button>
-              <button onclick="recalc()">重新生成下游</button>
-            </div>
+      <div class="insp-body" id="inspector"></div>
+      <div class="chat-pane">
+        <div class="chat-ctx" id="chatCtx">💬 与「口播稿」的 AI 对话</div>
+        <div class="chat-log" id="chat"></div>
+        <div class="chat-foot">
+          <div class="chips" id="chips"></div>
+          <textarea id="chatInput" class="chat-input" placeholder="对当前工件提修改要求，AI 直接改它…"></textarea>
+          <div class="chat-actions">
+            <button class="primary" onclick="sendChat()">发送</button>
+            <button onclick="confirmCurrent()">确认工件</button>
+            <button onclick="recalc()">重新生成下游</button>
           </div>
         </div>
       </div>
     </section>
+  </div>
+</div>
+
+<!-- 从零建设项目 -->
+<div class="popup" id="newProject" onclick="if(event.target==this)closeNewProject()">
+  <div class="box" style="width:520px">
+    <h3 id="npTitle">从零开始建设项目 · 从一个选题想法开始</h3>
+    <p id="npDesc">客户输入一句话选题想法，AI 做调研给建议，确认后建集（选题 + 脚本工件进入草稿）。</p>
+    <label>系列名</label><input id="npSeries" style="width:100%" value="魔道科普">
+    <label>季名</label><input id="npSeason" style="width:100%" value="第一季">
+    <label>集标题</label><input id="npTitle2" style="width:100%" placeholder="第 01 集 · 火从哪里来">
+    <label>选题想法（一句话）</label>
+    <textarea id="npTopic" class="ta" style="min-height:64px" placeholder="例如：修仙世界里，为什么有人天生火旺？"></textarea>
+    <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px">
+      <button onclick="closeNewProject()">取消</button>
+      <button class="primary" onclick="createProject()">AI 调研并建档</button>
+    </div>
+  </div>
+</div>
+
+<!-- 项目管理：季/集树 -->
+<div class="popup" id="manager" onclick="if(event.target==this)closeManager()">
+  <div class="box">
+    <h3>项目管理 · 季与集</h3>
+    <p>新建季后集默认加入当前季；集可改名、删除（至少保留一集）。</p>
+    <div id="mgrTree"></div>
+    <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:14px">
+      <button onclick="addSeasonUI()">＋ 新建季</button>
+      <button onclick="closeManager()">完成</button>
+    </div>
   </div>
 </div>
 
@@ -224,23 +266,6 @@
     <p id="popupTime"></p>
     <div id="popupList"></div>
     <div style="margin-top:13px;text-align:right"><button onclick="closePopup()">关闭</button></div>
-  </div>
-</div>
-
-<!-- 新建项目：客户输入选题想法 → AI 调研 → 建档 -->
-<div class="popup" id="newProject" onclick="if(event.target==this)closeNewProject()">
-  <div class="box" style="width:520px">
-    <h3>新建项目 · 从一个选题想法开始</h3>
-    <p>客户输入一句话选题想法，AI 做调研给建议，确认后建集（选题 + 脚本工件进入草稿）。</p>
-    <label>系列名</label><input id="npSeries" style="width:100%" value="魔道科普">
-    <label>季名</label><input id="npSeason" style="width:100%" value="第二季">
-    <label>集标题</label><input id="npTitle" style="width:100%" placeholder="第 03 集 · 火怎么传">
-    <label>选题想法（一句话）</label>
-    <textarea id="npTopic" class="ta" style="min-height:64px" placeholder="例如：修仙世界里，为什么有人天生火旺？"></textarea>
-    <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px">
-      <button onclick="closeNewProject()">取消</button>
-      <button class="primary" onclick="createProject()">AI 调研并建档</button>
-    </div>
   </div>
 </div>
 
@@ -293,6 +318,7 @@ const CTX_CHIPS={
 const GLOBAL_CHIPS=['确认当前工件','重新生成下游'];
 let S=null,selArtifact='vo_text',selVersion=null,pinned=false,cueTarget=72.2;
 let playTimer=null,playPos=0;
+let folded={};   // 文件浏览器：工件 id → 历史是否折叠
 
 async function api(path,body){
   const opt=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{};
@@ -306,35 +332,61 @@ async function refresh(){
   if(!selVersion)selVersion=(art(selArtifact).versions[0]||{}).version||null;
   renderAll();
 }
-function renderAll(){renderProjectNav();renderBoard();renderFiles();renderChat();renderChips();renderGate();renderInspector();renderProj();}
+function renderAll(){renderNav();renderBoard();renderFiles();renderChat();renderChips();renderGate();renderInspector();renderProj();}
+function art(k){return S.artifacts.find(a=>a.id===k);}
+function ver(k,v){return (art(k).versions||[]).find(x=>x.version===v);}
+function curSeason(){return S.project.current_season||'';}
+function epsOfSeason(name){const s=S.project.seasons.find(x=>x.name===name);return s?s.episodes:[];}
 
-/* ---- 项目管理器：系列 → 季 → 集 ---- */
-function renderProjectNav(){
+/* ---- 项目管理器导航 ---- */
+function renderNav(){
   const p=S.project;
   document.getElementById('pnSeries').textContent=p.series;
-  document.getElementById('pnSeason').textContent=p.season;
-  const box=document.getElementById('pnEps');box.innerHTML='';
-  p.episodes.forEach(e=>{
+  // 季 tabs
+  const sb=document.getElementById('seasonTabs');sb.innerHTML='';
+  p.seasons.forEach(s=>{
     const t=document.createElement('span');
-    t.className='ep-tab'+(e.id===p.current?' on':'');
-    t.textContent='第'+e.id.slice(2)+'集 · '+e.title;
+    t.className='stab'+(s.name===curSeason()?' on':'');
+    t.textContent=s.name;
+    t.setAttribute('onclick','selectSeason(\''+s.name.replace(/'/g,"\\'")+'\')');
+    sb.appendChild(t);
+  });
+  // 集 tabs（当前季）
+  const eb=document.getElementById('epTabs');eb.innerHTML='';
+  epsOfSeason(curSeason()).forEach(e=>{
+    const t=document.createElement('span');
+    t.className='stab'+(e.id===p.current?' on':'');
+    t.textContent='第'+e.id.slice(2)+'集·'+e.title;
     t.title=e.stage;
     t.setAttribute('onclick','switchEpisode(\''+e.id+'\')');
-    box.appendChild(t);
+    eb.appendChild(t);
   });
-  const cur=p.episodes.find(e=>e.id===p.current);
-  document.getElementById('pnStage').textContent=cur?('当前：'+cur.stage):'';
+}
+function selectSeason(name){
+  // 切季：优先切到该季第一个集
+  const eps=epsOfSeason(name);
+  if(eps.length)switchEpisode(eps[0].id);
 }
 function switchEpisode(epId){
   if(S.project.current===epId)return;
   selArtifact='vo_text';selVersion=null;pinned=false;stopPlay();
   refresh();
 }
-function art(k){return S.artifacts.find(a=>a.id===k);}
-function ver(k,v){return (art(k).versions||[]).find(x=>x.version===v);}
 
+/* ---- 工作流板：空态 = 骨架 + 从零入口 ---- */
 function renderBoard(){
-  const b=document.getElementById('board');b.innerHTML='';
+  const b=document.getElementById('board');
+  const eps=epsOfSeason(curSeason());
+  if(!eps.length){
+    b.innerHTML='<div class="empty-board"><div class="empty-card">'
+      +'<div class="big">🌱</div><h3>这一季还是空的</h3>'
+      +'<p>工作流骨架已就绪：选题立项 → 口播稿 → 口播音/字幕 → 动画分段 → 配乐 → 融合 → 封面发稿。<br>'
+      +'从零开始：录入一个选题想法，AI 调研后建第一集。</p>'
+      +'<button class="primary" style="padding:8px 22px;font-size:13px" onclick="showNewProject()">从零开始建设项目</button>'
+      +'</div></div>';
+    return;
+  }
+  b.innerHTML='';
   STAGES.forEach(st=>{
     const col=document.createElement('div');col.className='stage-col';
     let h='<div class="stage-head"><b>'+st.id+'</b><span>'+st.name+'</span></div>';
@@ -353,26 +405,35 @@ function ico(k){
     bgm_mix:'🎚️',merged:'🎬',cover:'🖼️',meta:'🏷️'}[k]||'◻';
 }
 
+/* ---- 文件浏览器：组折叠，最新置顶 ---- */
 function renderFiles(){
   const el=document.getElementById('files');el.innerHTML='';
   STAGES.forEach(st=>{
-    const grp=document.createElement('div');grp.className='grp';
-    let h='<div class="grp-head"><b>'+st.id+' '+st.name+'</b></div>';
     st.items.forEach(k=>{
-      const a=art(k);
-      (a.versions||[]).forEach(v=>{
-        const isSel=(selArtifact===k&&selVersion===v.version);
-        const isLatest=v.version===a.version;
-        h+='<div class="fnode'+(isSel?' sel':'')+(isLatest?' latest':'')+'" '
-          +'onclick="selectArtifact(\''+k+'\',\''+v.version+'\')">'
-          +'<span class="ico">'+ico(k)+'</span>'
-          +'<span class="fn">'+a.name+' · '+v.version+(isLatest?' <span class="badge">最新</span>':'')+'</span>'
-          +'<span class="fv">'+v.ts.slice(11,16)+'</span></div>';
-      });
+      const a=art(k);if(!a)return;
+      const isFolded=folded[k];
+      const latest=a.versions[0];
+      const grp=document.createElement('div');grp.className='grp';
+      let h='<div class="grp-head" onclick="toggleFold(\''+k+'\')">'
+        +'<span class="ico">'+ico(k)+'</span><b>'+a.name+' · '+a.version+'</b>'
+        +'<span class="fold">'+(isFolded?'▸ 展开 '+((a.versions||[]).length-1)+' 个历史版本':'▾ 最新')+'</span></div>';
+      if(!isFolded){
+        (a.versions||[]).forEach(v=>{
+          const isSel=(selArtifact===k&&selVersion===v.version);
+          const isLatest=v.version===a.version;
+          h+='<div class="fnode'+(isSel?' sel':'')+(isLatest?' latest':'')+'" '
+            +'onclick="selectArtifact(\''+k+'\',\''+v.version+'\')">'
+            +'<span class="fn">'+v.version+(isLatest?' <span class="badge">最新</span>':'')+'</span>'
+            +'<span class="fv">'+v.ts.slice(11,16)+' · '+((v.word_count||0))+'字</span></div>';
+        });
+      }else{
+        h+='<div class="fhist" style="padding:4px 0 4px 10px;font-size:10px;color:var(--muted)">历史版本已折叠，点组名展开</div>';
+      }
+      grp.innerHTML=h;el.appendChild(grp);
     });
-    grp.innerHTML=h;el.appendChild(grp);
   });
 }
+function toggleFold(k){folded[k]=!folded[k];renderFiles();}
 
 function renderChat(){
   const el=document.getElementById('chat');el.innerHTML='';
@@ -382,7 +443,7 @@ function renderChat(){
     el.appendChild(e);
   });
   el.scrollTop=el.scrollHeight;
-  document.getElementById('chatCtx').innerHTML='💬 与「'+art(selArtifact).name+'」（'+selVersion+'）的 AI 对话 · 一一对应';
+  document.getElementById('chatCtx').textContent='💬 与「'+art(selArtifact).name+'」（'+selVersion+'）的 AI 对话 · 一一对应';
 }
 function renderChips(){
   const el=document.getElementById('chips');el.innerHTML='';
@@ -410,23 +471,23 @@ function renderInspector(){
   const k=selArtifact,a=art(k),v=ver(k,selVersion),el=document.getElementById('inspector');
   if(!v)return;
   let h='<div class="art-head"><span>'+ico(k)+'</span><span class="big">'+a.name+'</span><span class="state">'+LABEL[a.status]+'</span></div>';
-  h+='<div class="verline">正在查看版本 <b>'+v.version+'</b> · 生成于 '+v.ts.slice(11,16)
-    +' · 项目版本 <b>'+S.project_version+'</b></div>';
+  h+='<div class="verline">版本 <b>'+v.version+'</b> · '+v.ts.slice(0,16)+' · 项目版本 <b>'+S.project_version+'</b></div>';
   if(k==='project'){
-    h+='<div class="panel"><h4>项目名称 · 客户确认选题后生成，可随时改</h4>'
-      +'<label>项目名称（编辑后保存即成新版本，置顶到文件浏览器）</label>'
-      +'<textarea class="ta" id="txtArea">'+v.content+'</textarea>'
-      +'<div class="btnrow"><button class="primary" onclick="saveText(\'project\')">保存为项目名</button>'
-      +'<button onclick="quick(\'生成更吸引人的名称\')">让 AI 生成候选名</button></div></div>';
+    h+='<div class="panel"><h4>项目名称 · 系列 › 季 › 集</h4>'
+      +'<label>项目名（编辑保存即成新版本，置顶到文件浏览器）</label>'
+      +'<textarea class="ta" id="txtArea">'+(a.content||'')+'</textarea>'
+      +'<div class="btnrow"><button class="primary" onclick="saveText(\'project\')">保存项目名</button>'
+      +'<button onclick="showManager()">管理季与集</button></div></div>';
+    h+='<div class="panel"><h4>项目版本规则</h4>'
+      +'<div style="font-size:11px;color:var(--muted)">主版本跟随融合片（当前 v'+S.project_version.split('.')[0]+'）；小数点 = 融合前六工件次版本等权平均（当前 .'+S.project_version.split('.')[1]+'）</div></div>';
     return;
   }
-  h+='<div class="meta-row">依赖：'+(a.deps.length?a.deps.map(d=>art(d).name).join('、'):'无')+'　|　被依赖：'
-    +(S.artifacts.filter(x=>x.deps.includes(k)).map(x=>x.name).join('、')||'无')+'</div>';
+  h+='<div style="font-size:11px;color:var(--muted);margin-bottom:10px">依赖：'+(a.deps.length?a.deps.map(d=>art(d).name).join('、'):'无')
+    +'　|　被依赖：'+(S.artifacts.filter(x=>x.deps.includes(k)).map(x=>x.name).join('、')||'无')+'</div>';
   if(a.kind==='text'||a.kind==='meta'){
-    h+='<div class="panel"><h4>稿件编辑 · 手工可改（AI 对话在右侧，直接说要求即可）</h4>';
+    h+='<div class="panel"><h4>稿件编辑 · 手工可改（AI 对话在下方）</h4>';
     h+='<textarea class="ta" id="txtArea">'+v.content+'</textarea>';
-    h+='<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>本版本字数（含标点）</span><span><b>'+(v.word_count||0)+'</b> 字 ÷ 4.9 ≈ '+((v.word_count||0)/4.9).toFixed(1)+'s · 实测配音以合成结果为准</span></div>';
-    h+='<div style="font-size:11px;color:var(--muted);margin-top:4px">编辑后点「保存修改」：小改折叠次版本、大改升主版本、拿不准弹窗问你；新版本置顶到文件浏览器</div>';
+    h+='<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>本版本字数（含标点）</span><span><b>'+(v.word_count||0)+'</b> 字 ÷ 4.9 ≈ '+((v.word_count||0)/4.9).toFixed(1)+'s</span></div>';
     h+='<div class="btnrow"><button class="primary" onclick="saveText(\''+k+'\')">保存修改</button>'
       +'<button onclick="aiPolish(\''+k+'\')">让 AI 润色</button>'
       +(k==='vo_text'?'<button onclick="checkLength()">核算字数时长</button>':'')+'</div></div>';
@@ -437,9 +498,7 @@ function renderInspector(){
       +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\'口播音\')">播放</button>'
       +'<button onclick="genVoice()">生成 AI 语音</button></div>'
       +'<label>音色</label><select style="width:100%"><option>云健（苍老 · 默认）</option><option>晓晓</option><option>云扬</option></select>'
-      +'<label>后处理链</label><div style="font-size:11px;color:var(--muted)">edge-tts +6% → age heavy k=0.89 → atempo → 虚词 −7dB → mid → −16 LUFS（mp3 已真实生成）</div>'
-      +'<div class="btnrow"><button onclick="speakAI()">AI 语音试听</button>'
-      +'<button onclick="runQc()">跑质检报告</button></div></div>';
+      +'<div class="btnrow"><button onclick="runQc()">跑质检报告</button></div></div>';
   }
   if(a.kind==='subs'){
     h+='<div class="panel"><h4>字幕逐条编辑 · 跟随配音时序</h4>';
@@ -452,7 +511,7 @@ function renderInspector(){
       +'<div class="progress"><div id="playBar"></div></div>'
       +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\''+a.name+'\')">播放</button>'
       +'<button onclick="regenAnim(\''+k+'\')">重新生成这段</button></div>'
-      +'<label>修改提示词（也可在右侧对 AI 说）</label><textarea class="ta" id="animPrompt" style="min-height:54px">暗黑幻想，火星自人物掌心升起，缓慢推镜，冷暖对撞</textarea>'
+      +'<label>修改提示词（也可在下方对 AI 说）</label><textarea class="ta" id="animPrompt" style="min-height:50px">暗黑幻想，火星自人物掌心升起，缓慢推镜，冷暖对撞</textarea>'
       +'<label>风格</label><select style="width:100%"><option>暗黑幻想 / 2.5D plate</option><option>水墨</option><option>写实纪录片</option></select>'
       +'<label>运镜</label><select style="width:100%"><option>缓慢推近</option><option>环绕</option><option>固定</option></select></div>';
   }
@@ -462,20 +521,15 @@ function renderInspector(){
     [['01 Dark Trailer · 主选','Pixabay · Content ID 风险'],['02 Cinematic Tension','Pixabay'],['03 Deep Space','Pixabay'],['04 Nebula Drone','Pixabay']].forEach((c,i)=>{
       h+='<div class="cue'+(i===0?' on':'')+'" onclick="pickCue(this)"><span class="nm">'+c[0]+'</span><span class="lic">'+c[1]+'</span></div>';});
     h+='</div><div class="btnrow"><button id="playBtn" onclick="togglePlay(\'候选曲目\')">试听</button></div></div>';
-    h+='<div class="panel"><h4>②③ 信号提取与 RMS 分析</h4>'+waveHTML('bgm')
-      +'<div style="font-size:11px;color:var(--muted);margin-top:6px">逐秒扫描：前 95s 压在 −17~−20dB，96.0s 处硬起，1 秒内 +8.5dB</div>'
+    h+='<div class="panel"><h4>②③ RMS 分析</h4>'+waveHTML('bgm')
       +'<div class="btnrow"><button onclick="runRms()">重新扫描</button></div></div>';
-    h+='<div class="panel"><h4>④ 卡点对齐 · startFrom = 爆发点 − 目标时刻</h4>'
-      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>硬起点</span><span>96.0s → +8.5dB</span></div>'
+    h+='<div class="panel"><h4>④ 卡点对齐</h4>'
       +'<label>目标时刻（画面高潮帧）：<b id="cueT">'+cueTarget.toFixed(1)+'s</b></label>'
       +'<input class="slider" type="range" min="60" max="85" step="0.1" value="'+cueTarget+'" oninput="moveCue(this.value)">'
       +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>startFrom</span><span id="cueStart">'+(96-cueTarget).toFixed(1)+'s</span></div>'
       +'<div class="btnrow"><button class="primary" onclick="applyCue()">应用到混音</button></div></div>';
     h+='<div class="panel"><h4>⑤⑥ 混音曲线与实测验证</h4>'
-      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>起始音量</span><span>0.82</span></div>'
       +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>人声 duck</span><span>0.31</span></div>'
-      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>段六再压</span><span>−25%</span></div>'
-      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>末尾</span><span>2.6s 淡出</span></div>'
       +'<div class="btnrow"><button onclick="verifyBgm()">实测验证</button></div></div>';
   }
   if(a.kind==='video'){
@@ -484,19 +538,19 @@ function renderInspector(){
       +'<div class="progress"><div id="playBar"></div></div>'
       +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\'融合片\')">播放</button>'
       +'<button onclick="tryMerge()">重新融合</button></div>'
-      +'<label>成片时间轴 · 点任意位置打点，反查关联工件（环 B）</label>'
+      +'<label>成片时间轴 · 点任意位置打点反查（环 B）</label>'
       +'<div class="timeline" id="timeline" onclick="pinHere(event)"></div></div>';
   }
   if(a.kind==='cover'){
-    h+='<div class="panel"><h4>头图预览 · 1080×1440</h4>'
-      +'<div class="preview" style="height:170px" id="coverStage"><div class="halo"></div><div class="ridge"></div><div class="tag">人身上都有一团火</div></div>'
+    h+='<div class="panel"><h4>头图预览</h4>'
+      +'<div class="preview" style="height:150px" id="coverStage"><div class="halo"></div><div class="ridge"></div><div class="tag">人身上都有一团火</div></div>'
       +'<div class="btnrow"><button class="primary" onclick="genCover()">重新生成头图</button><button onclick="selectArtifact(\'meta\',null)">编辑标题与描述</button></div></div>';
   }
   el.innerHTML=h;
   if(a.kind==='video')drawTimeline();
 }
 
-/* ---- 操作：全部走真实内核 ---- */
+/* ---- 操作 ---- */
 function selectArtifact(k,v){
   selArtifact=k;
   if(v)selVersion=v;
@@ -551,7 +605,7 @@ async function pickCue(el){
   document.querySelectorAll('.cue').forEach(x=>x.classList.remove('on'));el.classList.add('on');
   await sendChatWith(selArtifact,'换候选曲');
 }
-function runRms(){alert('RMS 扫描完成：硬起点 96.0s，1 秒内 +8.5dB，是全场唯一天然卡点。');}
+function runRms(){alert('RMS 扫描完成：硬起点 96.0s，1 秒内 +8.5dB。');}
 function moveCue(v){cueTarget=parseFloat(v);
   document.getElementById('cueT').textContent=cueTarget.toFixed(1)+'s';
   document.getElementById('cueStart').textContent=(96-cueTarget).toFixed(1)+'s';}
@@ -566,15 +620,86 @@ async function tryMerge(){
   try{ await api('/api/action',{type:'regen',artifact:'merged'}); await refresh(); }
   catch(e){ alert(e.message); }
 }
-async function speakAI(){await sendChatWith('vo_audio','试听');}
-async function saveProject(){
-  const el=document.getElementById('txtArea');
-  const name=el?el.value:document.getElementById('projName').value;
-  if(!name.trim()){alert('项目名不能为空');return;}
-  try{ await api('/api/action',{type:'save',artifact:'project',content:name}); await refresh(); }
-  catch(e){ alert(e.message); }
+async function runQc(){
+  try{
+    const r=await api('/api/qc',{});
+    const lines=r.checks.map(c=>'· '+c.msg).join('\n')||'全部通过';
+    alert('质检报告（P0='+r.p0+' P1='+r.p1+'）：\n'+lines+'\n\n'+r.gate);
+  }catch(e){ alert(e.message); }
 }
 
+/* ---- 项目管理 ---- */
+function showNewProject(){
+  document.getElementById('npTitle').textContent='从零开始建设项目 · 从一个选题想法开始';
+  document.getElementById('npDesc').textContent='客户输入一句话选题想法，AI 做调研给建议，确认后建集（选题 + 脚本工件进入草稿）。';
+  document.getElementById('newProject').classList.add('show');
+}
+function closeNewProject(){document.getElementById('newProject').classList.remove('show');}
+async function createProject(){
+  const body={type:'new_project',
+    series:document.getElementById('npSeries').value,
+    season:document.getElementById('npSeason').value,
+    title:document.getElementById('npTitle2').value,
+    topic:document.getElementById('npTopic').value};
+  try{ await api('/api/action',body); closeNewProject(); await refresh(); }
+  catch(e){ alert(e.message); }
+}
+function addSeasonUI(){
+  const name=prompt('新季名称：','第二季');
+  if(!name||!name.trim())return;
+  api('/api/action',{type:'add_season',name:name.trim()})
+    .then(()=>refresh()).catch(e=>alert(e.message));
+}
+function addEpisodeUI(){
+  const title=prompt('集标题：','第 '+String(epsOfSeason(curSeason()).length+1).padStart(2,'0')+' 集 · 新选题');
+  if(!title||!title.trim())return;
+  api('/api/action',{type:'add_episode',season:curSeason(),title:title.trim()})
+    .then(()=>refresh()).catch(e=>alert(e.message));
+}
+function showManager(){
+  renderManager();
+  document.getElementById('manager').classList.add('show');
+}
+function closeManager(){document.getElementById('manager').classList.remove('show');}
+function renderManager(){
+  const box=document.getElementById('mgrTree');box.innerHTML='';
+  S.project.seasons.forEach(s=>{
+    const d=document.createElement('div');d.className='mgr-season';
+    let h='<h4>📂 '+s.name
+      +' <button onclick="renameSeasonUI(\''+s.name.replace(/'/g,"\\'")+'\')">改名</button></h4>';
+    if(!s.episodes.length)h+='<div style="font-size:11px;color:var(--muted);padding:4px 8px">（空季 · 点「＋ 新集」加入第一集）</div>';
+    s.episodes.forEach(e=>{
+      h+='<div class="mgr-ep"><span class="t">第'+e.id.slice(2)+'集 · '+e.title+'</span>'
+        +'<span class="st">'+e.stage+'</span>'
+        +'<button onclick="renameEpisodeUI(\''+e.id+'\')">改名</button>'
+        +'<button onclick="deleteEpisodeUI(\''+e.id+'\')">删除</button></div>';
+    });
+    d.innerHTML=h;box.appendChild(d);
+  });
+}
+function renameSeasonUI(old){
+  const n=prompt('季改名：',old);if(!n||!n.trim()||n===old)return;
+  api('/api/action',{type:'rename_season',old:old,new:n.trim()})
+    .then(()=>{renderManager();refresh();}).catch(e=>alert(e.message));
+}
+function renameEpisodeUI(id){
+  const cur=epsOfSeason(curSeason()).find(e=>e.id===id);
+  const n=prompt('集改名：',cur?cur.title:'');if(!n||!n.trim())return;
+  api('/api/action',{type:'rename_episode',id:id,title:n.trim()})
+    .then(()=>{renderManager();refresh();}).catch(e=>alert(e.message));
+}
+function deleteEpisodeUI(id){
+  if(!confirm('确定删除这一集？集内工件一并移除。'))return;
+  api('/api/action',{type:'delete_episode',id:id})
+    .then(()=>{renderManager();refresh();}).catch(e=>alert(e.message));
+}
+function editSeries(){
+  const n=prompt('系列改名：',S.project.series);if(!n||!n.trim())return;
+  api('/api/action',{type:'rename_series',name:n.trim()})
+    .then(refresh).catch(e=>alert(e.message));
+}
+
+/* ---- 播放 ---- */
 function stopPlay(){if(playTimer){clearInterval(playTimer);playTimer=null;}playPos=0;
   const b=document.getElementById('playBtn');if(b)b.textContent='播放';
   const p=document.getElementById('previewStage');if(p)p.classList.remove('playing');}
@@ -589,6 +714,7 @@ function togglePlay(label){
   },90);
 }
 
+/* ---- 环 B ---- */
 function drawTimeline(){
   const tl=document.getElementById('timeline');if(!tl)return;tl.innerHTML='';
   [['动画段1',0,20],['动画段2',20,40],['动画段3',40,60],['配乐 96s 硬起',60,99]].forEach(s=>{
@@ -611,24 +737,6 @@ async function pinHere(ev){
 function jumpTo(k){closePopup();selectArtifact(k,null);}
 function closePopup(){document.getElementById('popup').classList.remove('show');}
 
-function showNewProject(){document.getElementById('newProject').classList.add('show');}
-function closeNewProject(){document.getElementById('newProject').classList.remove('show');}
-async function createProject(){
-  const body={type:'new_project',
-    series:document.getElementById('npSeries').value,
-    season:document.getElementById('npSeason').value,
-    title:document.getElementById('npTitle').value,
-    topic:document.getElementById('npTopic').value};
-  try{ await api('/api/action',body); closeNewProject(); await refresh(); }
-  catch(e){ alert(e.message); }
-}
-async function runQc(){
-  try{
-    const r=await api('/api/qc',{});
-    const lines=r.checks.map(c=>'· '+c.msg).join('\n')||'全部通过';
-    alert('质检报告（P0=%d P1=%d）：\n'+lines+'\n\n'+r.gate);
-  }catch(e){ alert(e.message); }
-}
 function showOverflow(){document.getElementById('overflow').classList.add('show');}
 function closeOverflow(){document.getElementById('overflow').classList.remove('show');}
 function resolveOverflow(mode){
