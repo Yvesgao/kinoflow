@@ -720,12 +720,25 @@ function renderInspector(){
 
 /* ---- 操作 ---- */
 function selectArtifact(k,v){
-  if(!art(k)){console.error('selectArtifact: 工件不存在',k);return;}
+  if(!art(k)){alert('工件不存在：'+k);return;}
   selArtifact=k;
   if(v)selVersion=v;
   else{const vs=art(k).versions||[];selVersion=(vs[0]||{}).version||null;}
   stopPlay();
-  try{renderInspector();}catch(e){console.error('renderInspector 失败',e);}
+  try{
+    renderInspector();
+    const el=document.getElementById('inspector');
+    if(el){
+      const tip=document.createElement('div');
+      tip.style.cssText='font-size:11px;color:var(--green);background:var(--green-bg);padding:4px 9px;border-radius:6px;margin-bottom:8px';
+      tip.textContent='✓ 已切换到「'+art(k).name+'」 · '+selVersion;
+      el.insertBefore(tip,el.firstChild);
+      setTimeout(()=>{if(tip.parentNode)tip.remove();},2500);
+    }
+  }catch(e){
+    const el=document.getElementById('inspector');
+    if(el)el.innerHTML='<div class="hint">⚠ 切换失败：'+e.message+'</div>';
+  }
   try{renderChat();renderChips();renderBoard();renderTree();renderFiles();renderProj();renderGate();renderLLM();renderKeyStatus();}catch(e){console.error('renderAll 部分失败',e);}
 }
 async function sendChatWith(k,text){
