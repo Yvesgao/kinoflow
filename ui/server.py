@@ -92,6 +92,11 @@ STATE_CHANGING = {"edit_text", "regen_audio", "regen_anim", "regen_subs",
                   "regen_cover", "select_bgm", "move_cue", "apply_mix"}
 
 
+def _now():
+    from datetime import datetime
+    return datetime.now().isoformat(timespec="seconds")
+
+
 def build_episode(ep_id, title, topic_content, confirmed=True):
     """建一个集的工件树。选题+脚本确认后集即存在。"""
     ep = Episode(ep_id, title)
@@ -126,8 +131,10 @@ class Workbench:
         self.ledger = Ledger()
         self.log = []
         self.episodes = {}
-        self.project_tree = {"series": "", "season": "", "episodes": []}
+        self.project_tree = {"series": "", "seasons": []}
         self.current = None
+        self.home_messages = []
+        self.mode = "home"
         if os.path.isfile(STATE_FILE):
             try:
                 self._load()
@@ -159,6 +166,89 @@ class Workbench:
                                   "差异化：从「资源」角度讲境界差异。"),
         }
         self.current = "EP01"
+        self.home_messages = [
+            {"who": "AI", "text": "你好。想做什么视频？随便说说你的想法——选题、目标观众、大概多长都行。我会帮你把它理成一个可以开工的项目。",
+             "ts": "2026-12-06T09:00:00"},
+        ]
+
+    # ---- 首页（DeepSeek 式初始对话） ----
+    def home_chat(self, body):
+        """首页对话：聊创意，最终确认才创建项目。"""
+        text = (body.get("text") or "").strip()
+        if not text:
+            return 400, {"error": "说点什么吧"}
+        self.home_messages.append({"who": "客户", "text": text,
+                                  "ts": _now()})
+        try:
+            out = self.llm.chat(build_messages(
+                text, "新项目构思", ""))
+            self.ledger.record("home_chat", out["prompt_chars"],
+                              out["completion_chars"], out["cost"], True)
+            reply = out["text"]
+            hint = ("想好了就点「开始创建视频」，我会用这段对话帮你建档；"
+                    "也可以直接告诉我系列名和集标题。")
+            if not self.llm.is_configured():
+                hint = "（当前未配置云端 LLM，对话走本地建议）" + hint
+            reply = reply + "\n\n" + hint
+        except (LLMConfigError, LLMCallError) as e:
+            self.ledger.record("home_chat", 0, 0, 0.0, False,
+                              note=str(e)[:100])
+            reply = ("我记下了。给你一个可以开工的结构建议：\n"
+                     "· 选题想法：%s\n"
+                     "· 建议切入点：从一个具体问题开场，避免空泛\n"
+                     "· 风险边界：避免影射现实、避免堆砌术语\n\n"
+                     "想开工就点「开始创建视频」，我会按这个建档。"
+                     % text[:60])
+        self.home_messages.append({"who": "AI", "text": reply,
+                                   "ts": _now()})
+        self._save()
+        return 200, self.state()
+
+    def start_project(self, body):
+        """首页确认 → 创建项目 → 展开工作台。"""
+        series = (body.get("series") or "我的视频项目").strip()
+        season = (body.get("season") or "第一季").strip()
+        title = (body.get("title") or "未命名集").strip()
+        topic = (body.get("topic") or "").strip()
+        if not topic:
+            topic = self._last_home_topic()
+        if not topic:
+            return 400, {"error": "还没有选题——先在首页聊聊，或直接填写选题想法"}
+        self.mode = "workbench"
+        self.project_tree = {"series": series, "seasons": []}
+        ep_id = "EP01"
+        ep = self._build_episode_from_topic(ep_id, title, topic)
+        self.episodes[ep_id] = ep
+        self.project_tree["seasons"].append(
+            {"name": season, "episodes": [
+                {"id": ep_id, "title": title,
+                 "stage": "新建 · 选题已录入，待客户确认"}]})
+        self.current = ep_id
+        self.log.append("首页确认 → 创建项目：%s › %s › %s" % (series, season, title))
+        self._save()
+        return 200, self.state()
+
+    def _last_home_topic(self):
+        for m in reversed(self.home_messages):
+            if m["who"] == "客户":
+                return m["text"]
+        return ""
+
+    def pick_project(self, body):
+        """首页直接进入已有项目（继续做）。"""
+        ep_id = body.get("episode")
+        if ep_id not in self.episodes:
+            return 404, {"error": "项目不存在：%s" % ep_id}
+        self.mode = "workbench"
+        self.current = ep_id
+        self.log.append("从首页进入项目：%s" % ep_id)
+        self._save()
+        return 200, self.state()
+
+    def go_home(self):
+        self.mode = "home"
+        self._save()
+        return 200, self.state()
 
     def _season_idx(self, name=None, sid=None):
         seasons = self.project_tree["seasons"]
@@ -366,7 +456,18 @@ class Workbench:
                 "project": dict(self.project_tree,
                                 current=self.current,
                                 current_season=self.current_season(),
-                                title=ep.title)}
+                                title=ep.title),
+                "home": {"messages": self.home_messages,
+                         "mode": self.mode,
+                         "projects": [
+                             {"series": self.project_tree["series"],
+                              "seasons": [
+                                  {"name": s["name"],
+                                   "episodes": [
+                                       {"id": e["id"], "title": e["title"]}
+                                       for e in s["episodes"]]}
+                                  for s in self.project_tree["seasons"]]}
+                         ]}}
 
     def project_version(self):
         merged = self.episode.artifacts.get("merged")
@@ -406,6 +507,8 @@ class Workbench:
         os.makedirs(WORK, exist_ok=True)
         data = {
             "current": self.current,
+            "mode": self.mode,
+            "home_messages": self.home_messages,
             "project_tree": self.project_tree,
             "episodes": {eid: ep.to_dict() for eid, ep in self.episodes.items()},
         }
@@ -425,6 +528,8 @@ class Workbench:
             data["project_tree"] = pt
         self.project_tree = pt
         self.current = data["current"]
+        self.mode = data.get("mode", "workbench")
+        self.home_messages = data.get("home_messages", [])
         for eid, ed in data["episodes"].items():
             ep = Episode.from_dict(ed)
             for aid in ep.artifacts:
@@ -441,6 +546,14 @@ class Workbench:
         if ep and ep in self.episodes:
             self.switch_episode(ep)
 
+        if kind == "home_chat":
+            return self.home_chat(body)
+        if kind == "start_project":
+            return self.start_project(body)
+        if kind == "pick_project":
+            return self.pick_project(body)
+        if kind == "go_home":
+            return self.go_home()
         if kind == "new_project":
             return self.new_project(body)
         if kind == "add_season":
