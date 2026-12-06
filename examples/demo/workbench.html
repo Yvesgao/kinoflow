@@ -638,18 +638,45 @@ async function sendHome(){
 function stopHome(){
   if(homeAbort)homeAbort.abort();
 }
+/* 动态忙碌反馈：按钮活计时 + 步骤文案 */
+let _busyTimers={};
+function busyStart(btn,label,stepText){
+  if(!btn)return;
+  const key=btn.id||label;
+  if(_busyTimers[key])clearInterval(_busyTimers[key].t);
+  let sec=0;
+  const tip=document.createElement('div');
+  tip.style.cssText='font-size:11px;color:var(--blue);padding:6px 0;text-align:center';
+  tip.textContent=stepText||('AI 正在处理，通常要几秒…');
+  (btn.closest('.popup')||btn.closest('.home-composer')||document.body).appendChild(tip);
+  const t=setInterval(()=>{
+    sec++;
+    if(btn){btn.disabled=true;btn.textContent=label+' · '+sec+'s';}
+    tip.textContent=stepText?('· '+stepText+' · '+sec+'s'):('AI 正在处理 · '+sec+'s');
+  },1000);
+  _busyTimers[key]={t,sec:0,tip};
+}
+function busyStop(btn,restore){
+  const key=btn&&(btn.id||restore);
+  if(key&&_busyTimers[key]){
+    clearInterval(_busyTimers[key].t);
+    if(_busyTimers[key].tip&&_busyTimers[key].tip.parentNode)_busyTimers[key].tip.remove();
+    delete _busyTimers[key];
+  }
+  if(btn){btn.disabled=false;btn.textContent=restore||'';}
+}
 async function startFromHome(btn){
-  if(btn){btn.disabled=true;btn.textContent='创建中…';}
   const body={type:'start_project',
     series:document.getElementById('hcSeries').value,
     season:document.getElementById('hcSeason').value,
     title:document.getElementById('hcTitle').value||'第一集',
     topic:''};
+  busyStart(btn,'创建中…','AI 正在调研你的选题想法并建档…');
   try{
     S=await api('/api/action',body);
+    busyStop(btn,'开始创建视频');
     showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();renderLLM();renderKeyStatus();
-  }catch(e){alert(e.message);}
-  finally{if(btn){btn.disabled=false;btn.textContent='开始创建视频';}}
+  }catch(e){busyStop(btn,'开始创建视频');alert(e.message);}
 }
 async function pickProject(id){
   try{S=await api('/api/action',{type:'pick_project',episode:id});showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();}
@@ -949,8 +976,11 @@ async function confirmCurrent(){
   catch(e){ alert(e.message); }
 }
 async function advanceStep(){
+  const btn=document.getElementById('advanceBtn');
+  busyStart(btn,'生成中…','AI 正在生成下一个工件（语音合成/文本整理，通常几秒）…');
   try{S=await api('/api/action',{type:'advance'});renderAll();}
   catch(e){alert(e.message);}
+  finally{busyStop(btn,'生成下一步');}
 }
 async function recalc(){
   try{ await api('/api/action',{type:'recalc',artifact:selArtifact}); await refresh(); }
@@ -1015,19 +1045,19 @@ function showNewProject(){
 }
 function closeNewProject(){document.getElementById('newProject').classList.remove('show');}
 async function createProject(btn){
-  if(btn){btn.disabled=true;btn.textContent='建档中…';}
   const body={type:'new_project',
     series:document.getElementById('npSeries').value,
     season:document.getElementById('npSeason').value,
     title:document.getElementById('npTitle').value,
     topic:document.getElementById('npTopic').value};
+  busyStart(btn,'建档中…','AI 正在调研选题并建档…');
   try{
     S=await api('/api/action',body);
+    busyStop(btn,'AI 调研并建档');
     closeNewProject();
     S.home.mode='workbench';
     showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();renderLLM();renderKeyStatus();
-  }catch(e){ alert(e.message); }
-  finally{if(btn){btn.disabled=false;btn.textContent='AI 调研并建档';}}
+  }catch(e){busyStop(btn,'AI 调研并建档');alert(e.message);}
 }
 function addSeasonUI(){
   const name=prompt('新季名称：','第二季');
