@@ -19,6 +19,21 @@ class LLMConfigError(Exception):
     """未配置或配置非法。"""
 
 
+# 常见 OpenAI 兼容模型（用户可自行扩展，key 填本地配置）
+KNOWN_MODELS = [
+    {"id": "deepseek-chat", "vendor": "DeepSeek",
+     "base_url": "https://api.deepseek.com/v1", "price": 0.5},
+    {"id": "qwen-plus", "vendor": "通义千问",
+     "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "price": 1.0},
+    {"id": "glm-4-flash", "vendor": "智谱 GLM",
+     "base_url": "https://open.bigmodel.cn/api/paas/v4", "price": 0.1},
+    {"id": "kimi-k2", "vendor": "Kimi",
+     "base_url": "https://api.moonshot.cn/v1", "price": 1.5},
+    {"id": "gpt-4o-mini", "vendor": "OpenAI",
+     "base_url": "https://api.openai.com/v1", "price": 1.5},
+]
+
+
 class LLMAdapter:
     def __init__(self, config_path=None):
         self.config_path = config_path or DEFAULT_CONFIG
@@ -26,6 +41,7 @@ class LLMAdapter:
         self.api_key = ""
         self.model = ""
         self.price_per_1k = 0.0
+        self.selected_model = ""
         self._load()
 
     def _load(self):
@@ -40,6 +56,39 @@ class LLMAdapter:
             self.price_per_1k = float(cfg.get("price_per_1k_tokens", 0.0))
         except (ValueError, OSError):
             raise LLMConfigError("配置文件损坏：%s" % self.config_path)
+
+    def available_models(self):
+        """已知模型 + 本地配置里已填的模型，去重。"""
+        out = []
+        seen = set()
+        for m in KNOWN_MODELS:
+            out.append({"id": m["id"], "vendor": m["vendor"],
+                       "base_url": m["base_url"], "price": m["price"]})
+            seen.add(m["id"])
+        if self.model and self.model not in seen:
+            out.append({"id": self.model, "vendor": "自定义",
+                       "base_url": self.base_url, "price": self.price_per_1k})
+        return out
+
+    def set_model(self, model_id):
+        """切换模型：更新本地配置（持久化），未知模型走已知表补全。"""
+        known = {m["id"]: m for m in KNOWN_MODELS}
+        if model_id in known:
+            self.base_url = known[model_id]["base_url"]
+            self.price_per_1k = known[model_id]["price"]
+        elif model_id and model_id != self.model:
+            return False, "未知模型：%s（请先在 profiles/llm.local.json 配置）" % model_id
+        self.model = model_id
+        self.selected_model = model_id
+        cfg = {"base_url": self.base_url, "api_key": self.api_key,
+               "model": self.model, "price_per_1k_tokens": self.price_per_1k}
+        try:
+            os.makedirs(os.path.dirname(self.config_path), exist_ok=True)
+            with open(self.config_path, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, ensure_ascii=False, indent=1)
+        except OSError as e:
+            return False, "配置写入失败：%s" % e
+        return True, ""
 
     def is_configured(self):
         return bool(self.base_url and self.api_key and self.model)
