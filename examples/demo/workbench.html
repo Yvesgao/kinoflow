@@ -118,6 +118,11 @@
   .insp-card{display:flex;flex-direction:column;min-height:0}
   .insp-split{display:grid;grid-template-columns:340px minmax(0,1fr);flex:1;min-height:0}
   .chat-pane{display:flex;flex-direction:column;border-right:2px solid var(--line);background:#fbfcfe;min-height:0;min-width:0}
+  .chat-tools{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--card)}
+  .chat-tools select{font-size:11px;padding:3px 6px;max-width:150px}
+  .usage{margin-left:auto;font-size:10px;color:var(--muted);white-space:nowrap}
+  .home-tools{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .home-tools select{font-size:11px;padding:3px 6px}
   .chat-ctx{padding:7px 12px;border-bottom:1px solid var(--line);background:var(--blue-bg);font-size:11px;color:var(--blue)}
   .chat-log{flex:1;overflow-y:auto;padding:10px 12px;min-height:0}
   .msg{margin-bottom:9px;font-size:12px}
@@ -197,6 +202,10 @@
   <div class="home-chat">
     <div class="home-log" id="homeLog"></div>
     <div class="home-composer">
+      <div class="home-tools">
+        <select id="homeModelSel" onchange="switchModel()"></select>
+        <span class="usage" id="homeUsage"></span>
+      </div>
       <div id="homeConfirm" class="home-confirm">
         <span class="hint" style="flex:1;min-width:200px">AI 拟好的项目结构（可改）：</span>
         <input id="hcSeries" placeholder="系列名">
@@ -258,6 +267,10 @@
       </div>
       <div class="insp-split">
         <div class="chat-pane">
+          <div class="chat-tools">
+            <select id="modelSel" onchange="switchModel()"></select>
+            <span class="usage" id="usageBox"></span>
+          </div>
           <div class="chat-ctx" id="chatCtx">💬 与「口播稿」的 AI 对话</div>
           <div class="chat-log" id="chat"></div>
           <div class="chat-foot">
@@ -363,7 +376,7 @@ async function refresh(){
 }
 function renderAll(){
   if(S.home.mode==='home'){showHome();}
-  else{showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();}
+  else{showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();renderLLM();}
 }
 /* 横向工作流工件树 */
 function renderBoard(){
@@ -393,6 +406,7 @@ function ver(k,v){return (art(k).versions||[]).find(x=>x.version===v);}
 function showHome(){
   document.getElementById('homeView').style.display='flex';
   document.getElementById('appView').style.display='none';
+  renderLLM();
   const log=document.getElementById('homeLog');log.innerHTML='';
   (S.home.messages||[]).forEach(m=>{
     const e=document.createElement('div');
@@ -538,6 +552,31 @@ function renderChips(){
 }
 function renderProj(){
   document.getElementById('projVer').textContent=S.project_version;
+}
+/* 模型下拉 + 上下文用量 */
+function renderLLM(){
+  const models=S.llm.models||[];
+  const cur=S.llm.current||'';
+  [['modelSel','工作台'],['homeModelSel','首页']].forEach(([id])=>{
+    const el=document.getElementById(id);if(!el)return;
+    el.innerHTML=models.map(m=>'<option value="'+m.id+'"'+(m.id===cur?' selected':'')+'>'+m.vendor+' · '+m.id+'</option>').join('');
+  });
+  const ub=document.getElementById('usageBox');
+  if(ub){
+    const u=S.usage[selArtifact]||{chars:0,cost:0,calls:0};
+    ub.textContent='上下文 '+u.chars+' 字 · '+u.calls+' 次调用 · ¥'+u.cost;
+  }
+  const hu=document.getElementById('homeUsage');
+  if(hu){
+    const u=S.home.usage||{chars:0,cost:0,calls:0};
+    hu.textContent='上下文 '+u.chars+' 字 · '+u.calls+' 次调用 · ¥'+u.cost;
+  }
+}
+async function switchModel(){
+  const v=document.getElementById('modelSel')||document.getElementById('homeModelSel');
+  if(!v)return;
+  try{ S=await api('/api/action',{type:'switch_model',model:v.value}); renderLLM(); }
+  catch(e){ alert(e.message); }
 }
 
 /* ---- 工件编辑窗 ---- */
