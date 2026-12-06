@@ -671,9 +671,8 @@ async function saveSettings(){
 /* ---- 工件编辑窗 ---- */
 function renderInspector(){
   const k=selArtifact,a=art(k),v=ver(k,selVersion),el=document.getElementById('inspector');
-  console.log('[KinoFlow] renderInspector 渲染工件=',k,'版本=',selVersion);
   if(!v){
-    el.innerHTML='<div class="hint">⚠ 版本数据缺失：'+k+' / '+selVersion+'（按 F12 看控制台）</div>';
+    el.innerHTML='<div class="hint">⚠ 版本数据缺失：'+k+' / '+selVersion+'</div>';
     return;
   }
   let h='<div class="art-head"><span>'+ico(k)+'</span><span class="big">'+a.name+'</span><span class="state">'+LABEL[a.status]+'</span></div>';
@@ -753,32 +752,18 @@ function renderInspector(){
 }
 
 /* ---- 操作 ---- */
-let _kfTip=null;
 function selectArtifact(k,v){
   if(!art(k)){alert('工件不存在：'+k);return;}
   selArtifact=k;
   if(v)selVersion=v;
   else{const vs=art(k).versions||[];selVersion=(vs[0]||{}).version||null;}
   stopPlay();
-  try{
-    renderInspector();
-    const el=document.getElementById('inspector');
-    if(el){
-      if(_kfTip&&_kfTip.parentNode)_kfTip.remove();
-      const tip=document.createElement('div');
-      tip.style.cssText='font-size:11px;color:var(--green);background:var(--green-bg);padding:4px 9px;border-radius:6px;margin-bottom:8px';
-      const firstLine=(el.textContent||'').replace(/\s+/g,' ').trim().slice(0,26);
-      tip.textContent='✓ 已请求切换到「'+art(k).name+'」· '+selVersion+' ｜ 检视器实际首行：「'+firstLine+'」';
-      tip.id='kfTip';
-      el.insertBefore(tip,el.firstChild);
-      _kfTip=tip;
-    }
-  }catch(e){
+  try{renderInspector();}
+  catch(e){
     const el=document.getElementById('inspector');
     if(el)el.innerHTML='<div class="hint">⚠ 切换失败：'+e.message+'</div>';
   }
-  console.log('[KinoFlow] selectArtifact',k,selVersion,'→ 检视器首行:',(document.getElementById('inspector').textContent||'').replace(/\s+/g,' ').trim().slice(0,30));
-  try{renderChat();renderChips();renderBoard();renderTree();renderFiles();renderProj();renderGate();renderLLM();renderKeyStatus();}catch(e){console.error('renderAll 部分失败',e);}
+  try{renderChat();renderChips();renderBoard();renderTree();renderFiles();renderProj();renderGate();renderLLM();renderKeyStatus();}catch(e){}
 }
 function chatEnter(e){
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}
