@@ -607,6 +607,12 @@ async function sendHome(){
   btn.textContent='■';btn.title='停止生成';
   btn.setAttribute('onclick','stopHome()');
   const log=document.getElementById('homeLog');
+  // 用户的消息先上对话列表
+  const mine=document.createElement('div');
+  mine.className='hmsg user';
+  mine.innerHTML='<div class="uava">我</div><div class="bubble">'+esc(t)+'</div>';
+  log.appendChild(mine);
+  // 然后 AI 思考气泡跟在用户消息下面
   const thinking=document.createElement('div');
   thinking.className='hmsg ai';
   thinking.innerHTML='<div class="ava">K</div><div class="bubble" style="color:var(--muted)">AI 正在思考…</div>';
@@ -947,6 +953,12 @@ function chatEnter(e){
 let chatAbort=null;
 async function sendChatWith(k,text){
   const log=document.getElementById('chat');
+  // 用户的消息先上对话列表
+  const mine=document.createElement('div');
+  mine.className='msg user';
+  mine.innerHTML='<div class="who"><span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#059669,#2563eb);color:#fff;font-size:9px;text-align:center;line-height:18px;margin-right:5px;vertical-align:-4px">我</span>客户</div>'
+    +'<div class="bubble">'+esc(text)+'</div>';
+  log.appendChild(mine);
   const thinking=document.createElement('div');
   thinking.className='msg ai';
   thinking.innerHTML='<div class="who">AI</div><div class="bubble" style="color:var(--muted)">AI 正在思考…</div>';
