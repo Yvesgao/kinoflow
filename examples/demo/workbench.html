@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>KinoFlow 工作台 · 文件浏览器 + 检视器 + 项目管理器</title>
+<title>KinoFlow · 从一个想法开始</title>
 <style>
   :root{
     --bg:#f4f6f9; --card:#fff; --line:#e2e6ec; --text:#1f2430; --muted:#737b88;
@@ -19,62 +19,66 @@
   button:disabled{opacity:.4;cursor:not-allowed}
   input,textarea,select{font-family:inherit;font-size:12px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
   input:focus,textarea:focus,select:focus{outline:none;border-color:var(--blue)}
-  .app{max-width:1620px;margin:0 auto;padding:12px}
-  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;gap:12px;flex-wrap:wrap}
-  header h1{font-size:16px;font-weight:600;margin:0}
-  header .sub{color:var(--muted);font-size:12px;margin-left:10px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-  .card>h2{font-size:13px;font-weight:600;margin:0;padding:9px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
   .hint{font-size:11px;color:var(--muted);font-weight:400}
 
-  /* 项目管理器导航条 */
-  .proj-nav{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;margin-bottom:9px;gap:10px;flex-wrap:wrap}
-  .pn-left{display:flex;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap}
-  .pn-series{cursor:pointer;font-size:13px}
-  .pn-series:hover b{color:var(--blue)}
-  .pn-sep{color:var(--gray)}
-  .season-tabs,.ep-tabs{display:flex;gap:6px;flex-wrap:wrap}
-  .stab{padding:4px 11px;border:1px solid var(--line);border-radius:14px;cursor:pointer;font-size:12px;background:var(--card);color:var(--muted)}
-  .stab:hover{border-color:var(--blue);color:var(--blue)}
-  .stab.on{border-color:var(--blue);background:var(--blue-bg);color:var(--blue);font-weight:500}
-  .stab.mini{padding:2px 8px;font-size:11px;border-radius:10px;border-style:dashed;color:var(--muted)}
-  .pn-right{display:flex;gap:6px;align-items:center}
+  /* ================= 首页（DeepSeek 式初始对话） ================= */
+  #homeView{height:100vh;display:flex;flex-direction:column;align-items:center}
+  .home-top{width:100%;max-width:760px;padding:26px 20px 0;display:flex;justify-content:space-between;align-items:center}
+  .home-brand{font-size:17px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .home-brand .logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#2563eb,#7c3aed);display:inline-block}
+  .home-chat{width:100%;max-width:760px;flex:1;display:flex;flex-direction:column;padding:18px 20px 0;min-height:0}
+  .home-log{flex:1;overflow-y:auto;padding:8px 4px}
+  .hmsg{max-width:82%;margin-bottom:16px;font-size:13.5px}
+  .hmsg.ai{display:flex;gap:9px}
+  .hmsg.ai .ava{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#7c3aed);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px}
+  .hmsg.ai .bubble{background:var(--card);border:1px solid var(--line);border-radius:2px 12px 12px 12px;padding:9px 13px}
+  .hmsg.user{margin-left:auto}
+  .hmsg.user .bubble{background:var(--blue-bg);border-radius:12px 2px 12px 12px;padding:9px 13px;color:#1e3a8a}
+  .home-composer{border-top:1px solid var(--line);padding:12px 0;background:linear-gradient(180deg,transparent,var(--bg) 30%)}
+  .home-input-wrap{display:flex;gap:8px;align-items:flex-end;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 14px;background:var(--card)}
+  .home-input-wrap textarea{flex:1;border:none;resize:none;height:44px;padding:6px 2px;font-size:13.5px;background:transparent}
+  .home-input-wrap textarea:focus{outline:none}
+  .home-send{width:38px;height:38px;border-radius:9px;background:var(--blue);color:#fff;border:none;font-size:15px;flex:none}
+  .home-send:disabled{opacity:.35}
+  .home-confirm{margin-top:10px;display:none;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .home-confirm.show{display:flex}
+  .home-confirm input{flex:1;min-width:110px}
+  .home-existing{margin-top:14px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:12px;color:var(--muted)}
+  .home-existing b{color:var(--text)}
+  .home-existing .pick{display:inline-block;margin-left:6px;padding:3px 10px;border:1px solid var(--blue);color:var(--blue);border-radius:12px;cursor:pointer;font-size:11px}
+  .home-existing .pick:hover{background:var(--blue-bg)}
 
-  /* 工作流板 */
-  .board{padding:10px 12px;margin-bottom:9px}
-  .board-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px;flex-wrap:wrap}
-  .board-title b{font-size:13px}
-  .gate-inline{display:flex;align-items:center;gap:8px}
-  .gate-inline .txt{font-size:11px;color:var(--muted)}
-  .gate-inline .txt.bad{color:var(--amber)}
-  .board-scroll{display:flex;gap:0;overflow-x:auto;padding-bottom:3px}
-  .stage-col{min-width:150px;flex:1 0 150px;padding:0 5px;position:relative}
-  .stage-col:not(:last-child):after{content:"→";position:absolute;right:-6px;top:2px;color:var(--gray);font-size:13px}
-  .stage-head{display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:6px;background:var(--gray-bg);margin-bottom:6px}
-  .stage-head b{font-size:11px} .stage-head span{font-size:10px;color:var(--muted)}
-  .stage-col.ghost{opacity:.35}
-  .art{display:flex;align-items:center;gap:6px;padding:6px 7px;border:1px solid var(--line);border-radius:7px;margin-bottom:5px;cursor:pointer;background:var(--card);transition:.15s}
-  .art:hover{border-color:var(--blue);box-shadow:0 1px 5px rgba(37,99,235,.12)}
-  .art.sel{border-color:var(--blue);background:var(--blue-bg);box-shadow:0 0 0 1px var(--blue) inset}
-  .art .ico{font-size:12px;width:15px;text-align:center;flex:none}
-  .art .nm{flex:1;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .art .ver{font-size:9px;color:var(--muted)}
-  .dot{width:7px;height:7px;border-radius:50%;flex:none}
-  .s-confirmed .dot{background:var(--green)} .s-reviewing .dot{background:var(--blue)}
-  .s-stale .dot{background:var(--amber)} .s-draft .dot{background:var(--gray)}
-  .s-stale{background:var(--amber-bg)} .s-reviewing{background:var(--blue-bg)}
-  .empty-board{flex:1;display:flex;align-items:center;justify-content:center;padding:26px}
-  .empty-card{text-align:center;border:1px dashed var(--line);border-radius:12px;padding:28px 40px;background:var(--card)}
-  .empty-card h3{margin:0 0 6px;font-size:15px}
-  .empty-card p{margin:0 0 14px;color:var(--muted);font-size:12px}
-  .empty-card .big{font-size:30px}
+  /* ================= 工作台 ================= */
+  #appView{display:none;height:100vh;flex-direction:column}
+  .app-header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--card);gap:10px;flex-wrap:wrap}
+  .app-header .title{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .app-header .ver{font-size:11px;color:var(--muted);background:var(--gray-bg);padding:2px 9px;border-radius:10px}
+  .wb-body{flex:1;display:grid;grid-template-columns:250px 290px minmax(0,1fr);min-height:0}
 
-  /* 主区：固定高度，内部各自滚动 */
-  .main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:9px;
-        height:calc(100vh - 305px);min-height:420px;align-items:stretch}
+  /* 左：项目管理树 项目 › 季 › 集 */
+  .tree-card{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--card)}
+  .tree-head{padding:9px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+  .tree-body{flex:1;overflow-y:auto;padding:8px}
+  .t-project{font-weight:600;font-size:12.5px;padding:6px 8px;display:flex;align-items:center;gap:6px;cursor:pointer;border-radius:6px}
+  .t-project:hover{background:var(--gray-bg)}
+  .t-project .arrow{font-size:9px;color:var(--muted);transition:.15s;width:10px}
+  .t-project.open .arrow{transform:rotate(90deg)}
+  .t-season{padding:5px 8px 5px 22px;font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;border-radius:6px}
+  .t-season:hover{background:var(--gray-bg)}
+  .t-season .arrow{font-size:9px;color:var(--muted);transition:.15s;width:10px}
+  .t-season.open .arrow{transform:rotate(90deg)}
+  .t-season .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .t-season .cnt{font-size:10px;color:var(--muted)}
+  .t-ep{padding:5px 8px 5px 40px;font-size:11.5px;cursor:pointer;border-radius:6px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .t-ep:hover{background:var(--blue-bg)}
+  .t-ep.on{background:var(--blue-bg);color:var(--blue);font-weight:500}
+  .t-ep .dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex:none}
+  .t-ep.draft .dot{background:var(--gray)}
+  .tree-foot{border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:6px;flex-wrap:wrap}
 
-  /* 左：文件浏览器（内部滚动） */
-  .files-card{display:flex;flex-direction:column;min-height:0}
+  /* 中：文件浏览器 */
+  .files-card{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .files-head{padding:9px 12px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
   .files-body{flex:1;overflow-y:auto;padding:8px 10px}
   .grp{margin-bottom:8px}
   .grp-head{display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;background:var(--gray-bg);margin-bottom:5px;font-size:11px;cursor:pointer}
@@ -87,13 +91,11 @@
   .fnode .fv{font-size:9px;color:var(--muted)}
   .fnode.latest{border-left:3px solid var(--green)}
   .fnode .badge{font-size:9px;color:var(--green);font-weight:600}
-  .fhist{padding-left:10px;border-left:1px dashed var(--line);margin-left:8px}
 
-  /* 右：检视器（上，内部滚动）+ AI 对话（下，钉底） */
+  /* 右：工件检视器（左 AI 对话 · 右编辑） */
   .insp-card{display:flex;flex-direction:column;min-height:0}
-  .insp-split{display:grid;grid-template-columns:350px minmax(0,1fr);flex:1;min-height:0}
+  .insp-split{display:grid;grid-template-columns:340px minmax(0,1fr);flex:1;min-height:0}
   .chat-pane{display:flex;flex-direction:column;border-right:2px solid var(--line);background:#fbfcfe;min-height:0;min-width:0}
-  .insp-body{overflow-y:auto;padding:11px 13px;min-height:0;min-width:0}
   .chat-ctx{padding:7px 12px;border-bottom:1px solid var(--line);background:var(--blue-bg);font-size:11px;color:var(--blue)}
   .chat-log{flex:1;overflow-y:auto;padding:10px 12px;min-height:0}
   .msg{margin-bottom:9px;font-size:12px}
@@ -105,9 +107,9 @@
   .chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px}
   .chip{font-size:10.5px;padding:3px 8px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--muted)}
   .chip:hover{border-color:var(--blue);color:var(--blue)}
-  .chat-input{width:100%;resize:none;height:54px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:inherit;font-size:12px}
+  .chat-input{width:100%;resize:none;height:52px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:inherit;font-size:12px}
   .chat-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-
+  .insp-body{overflow-y:auto;padding:11px 13px;min-height:0;min-width:0}
   .art-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
   .art-head .big{font-size:14px;font-weight:600;flex:1}
   .state{font-size:10px;padding:2px 8px;border-radius:10px;white-space:nowrap;background:var(--gray-bg);color:var(--muted)}
@@ -121,12 +123,12 @@
   .panel label{display:block;font-size:11px;color:var(--muted);margin:6px 0 3px}
   .ta{width:100%;min-height:100px;resize:vertical;line-height:1.65}
   .btnrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-  .wave{display:flex;align-items:flex-end;gap:2px;height:48px;padding:4px 2px;border:1px solid var(--line);border-radius:7px;background:var(--gray-bg);overflow:hidden}
+  .wave{display:flex;align-items:flex-end;gap:2px;height:44px;padding:4px 2px;border:1px solid var(--line);border-radius:7px;background:var(--gray-bg);overflow:hidden}
   .wave i{flex:1;background:var(--blue);opacity:.65;border-radius:2px 2px 0 0;min-height:3px}
   .wave.bgm i{background:var(--violet)}
   .progress{height:6px;background:var(--gray-bg);border-radius:4px;overflow:hidden;margin-top:7px}
   .progress div{height:100%;width:0;background:var(--blue);transition:width .09s linear}
-  .preview{position:relative;height:120px;border-radius:8px;overflow:hidden;background:linear-gradient(150deg,#111827,#312e81 60%,#7c3aed);border:1px solid #d1d5db}
+  .preview{position:relative;height:110px;border-radius:8px;overflow:hidden;background:linear-gradient(150deg,#111827,#312e81 60%,#7c3aed);border:1px solid #d1d5db}
   .preview .halo{position:absolute;width:80px;height:80px;border-radius:50%;background:radial-gradient(circle,rgba(250,204,21,.75),rgba(250,204,21,0) 70%);left:38%;top:20%}
   .preview .ridge{position:absolute;left:0;right:0;bottom:0;height:48%;background:linear-gradient(180deg,transparent,#0b1020 55%);clip-path:polygon(0 70%,18% 28%,34% 62%,52% 12%,70% 55%,86% 34%,100% 66%,100% 100%,0 100%)}
   .preview .tag{position:absolute;left:10px;top:8px;color:#e5e7eb;font-size:11px;letter-spacing:1px}
@@ -143,7 +145,7 @@
   .subs-row input{width:100%;padding:4px 6px}
   .banner{padding:7px 10px;border-radius:7px;font-size:11px;margin-bottom:8px}
   .b-ok{background:var(--green-bg);color:var(--green)}
-  .timeline{position:relative;height:40px;border:1px solid var(--line);border-radius:7px;background:linear-gradient(90deg,#f8fafc,#eef2f7);margin-top:7px;cursor:pointer;overflow:hidden}
+  .timeline{position:relative;height:38px;border:1px solid var(--line);border-radius:7px;background:linear-gradient(90deg,#f8fafc,#eef2f7);margin-top:7px;cursor:pointer;overflow:hidden}
   .tl-seg{position:absolute;top:0;bottom:0;border-right:1px solid var(--line);display:flex;align-items:flex-end;padding:3px 6px;font-size:10px;color:var(--muted)}
   .pin{position:absolute;top:5px;width:11px;height:11px;background:var(--blue);border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 
@@ -155,65 +157,71 @@
   .rel{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;margin-bottom:6px;font-size:12px;cursor:pointer}
   .rel:hover{border-color:var(--blue);background:var(--blue-bg)}
   .rel .tag{font-size:10px;color:var(--muted);margin-left:auto}
-  .numtable{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:10px}
-  .numtable th,.numtable td{border:1px solid var(--line);padding:5px 8px;text-align:left}
-  .numtable th{background:var(--gray-bg);font-weight:600}
-  /* 项目管理树 */
   .mgr-season{margin-bottom:12px}
   .mgr-season h4{margin:0 0 6px;font-size:13px;display:flex;align-items:center;gap:8px}
   .mgr-ep{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:4px;font-size:12px}
   .mgr-ep .t{flex:1}
-  .mgr-ep .st{font-size:10px;color:var(--muted)}
   .mgr-ep button{padding:2px 8px;font-size:11px}
 </style>
 </head>
 <body>
-<div class="app">
-  <header>
-    <div><h1>KinoFlow 工作台</h1><span class="sub">文件浏览器 · 工件检视器（左 AI 对话 · 右工件编辑）· 项目管理</span></div>
-    <div class="proj" style="display:flex;align-items:center;gap:8px">
-      <span class="ver" id="projVer">v3.0</span>
-      <button onclick="selectArtifact('project',null)" title="打开项目工件检视器">✎ 编辑项目名</button>
-    </div>
-  </header>
 
-  <!-- 项目管理器：系列 › 季 › 集，可增删改名 -->
-  <section class="card proj-nav">
-    <div class="pn-left">
-      <span class="pn-series" onclick="editSeries()" title="点击改名系列">📁 <b id="pnSeries"></b> ✎</span>
-      <span class="pn-sep">›</span>
-      <span class="season-tabs" id="seasonTabs"></span>
-      <span class="pn-sep">›</span>
-      <span class="ep-tabs" id="epTabs"></span>
-    </div>
-    <div class="pn-right">
-      <button onclick="addSeasonUI()">＋ 新季</button>
-      <button onclick="addEpisodeUI()">＋ 新集</button>
-      <button onclick="showManager()">项目管理</button>
-    </div>
-  </section>
-
-  <section class="board card">
-    <div class="board-title">
-      <b>工作流 · 工件树 <span class="hint">横向 = 流程步骤，纵向 = 该步工件</span></b>
-      <div class="gate-inline">
-        <span class="txt" id="gateTxt"></span>
-        <button id="mergeBtn" onclick="tryMerge()">重新融合</button>
+<!-- ================= 首页：DeepSeek 式初始对话 ================= -->
+<div id="homeView">
+  <div class="home-top">
+    <div class="home-brand"><span class="logo"></span>KinoFlow</div>
+    <span class="hint">从一个想法开始</span>
+  </div>
+  <div class="home-chat">
+    <div class="home-log" id="homeLog"></div>
+    <div class="home-composer">
+      <div id="homeConfirm" class="home-confirm">
+        <span class="hint" style="flex:1;min-width:200px">准备创建：系列</span>
+        <input id="hcSeries" placeholder="系列名" value="我的视频项目">
+        <input id="hcSeason" placeholder="季名" value="第一季">
+        <input id="hcTitle" placeholder="集标题">
+        <button class="primary" onclick="startFromHome()">开始创建视频</button>
       </div>
+      <div class="home-input-wrap">
+        <textarea id="homeInput" placeholder="想做什么视频？说说你的选题、目标观众、长度…"></textarea>
+        <button id="homeSend" class="home-send" onclick="sendHome()">↑</button>
+      </div>
+      <div id="homeExisting" class="home-existing" style="display:none"></div>
     </div>
-    <div class="board-scroll" id="board"></div>
-  </section>
+  </div>
+</div>
 
-  <div class="main">
-    <!-- 左：文件浏览器（内部滚动，历史折叠） -->
-    <section class="card files-card">
-      <h2>文件浏览器 <span class="hint">最新置顶 · 点文件即选中 · 点组名折叠</span></h2>
+<!-- ================= 工作台 ================= -->
+<div id="appView">
+  <div class="app-header">
+    <div class="title">🎬 KinoFlow 工作台 <span class="ver" id="projVer">v3.0</span></div>
+    <div style="display:flex;gap:6px">
+      <button onclick="showManager()">项目管理</button>
+      <button onclick="goHomeUI()">← 返回首页</button>
+    </div>
+  </div>
+  <div class="wb-body">
+    <!-- 左：项目管理树 项目 › 季 › 集 -->
+    <section class="tree-card">
+      <div class="tree-head"><b>项目</b><button onclick="addSeasonUI()">＋季</button></div>
+      <div class="tree-body" id="tree"></div>
+      <div class="tree-foot">
+        <button onclick="addEpisodeUI()">＋集</button>
+        <button onclick="showNewProject()">＋新系列</button>
+      </div>
+    </section>
+
+    <!-- 中：文件浏览器 -->
+    <section class="files-card">
+      <div class="files-head">文件浏览器 <span class="hint" style="font-weight:400">最新置顶 · 点组名折叠</span></div>
       <div class="files-body" id="files"></div>
     </section>
 
-    <!-- 右：工件检视器 —— 左列 AI 对话窗 · 右列工件编辑窗 -->
-    <section class="card insp-card">
-      <h2>工件检视器 <span class="hint">左列：与这个工件的 AI 对话 · 右列：手工编辑 / 审听 / 预览</span></h2>
+    <!-- 右：工件检视器（左 AI 对话 · 右编辑） -->
+    <section class="insp-card" style="display:flex;flex-direction:column;min-height:0">
+      <div style="padding:9px 12px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;display:flex;justify-content:space-between">
+        工件检视器 <span class="hint" style="font-weight:400">左：与这个工件的 AI 对话 · 右：手工编辑</span>
+      </div>
       <div class="insp-split">
         <div class="chat-pane">
           <div class="chat-ctx" id="chatCtx">💬 与「口播稿」的 AI 对话</div>
@@ -234,32 +242,32 @@
   </div>
 </div>
 
-<!-- 从零建设项目 -->
-<div class="popup" id="newProject" onclick="if(event.target==this)closeNewProject()">
-  <div class="box" style="width:520px">
-    <h3 id="npTitle">从零开始建设项目 · 从一个选题想法开始</h3>
-    <p id="npDesc">客户输入一句话选题想法，AI 做调研给建议，确认后建集（选题 + 脚本工件进入草稿）。</p>
-    <label>系列名</label><input id="npSeries" style="width:100%" value="魔道科普">
-    <label>季名</label><input id="npSeason" style="width:100%" value="第一季">
-    <label>集标题</label><input id="npTitle2" style="width:100%" placeholder="第 01 集 · 火从哪里来">
-    <label>选题想法（一句话）</label>
-    <textarea id="npTopic" class="ta" style="min-height:64px" placeholder="例如：修仙世界里，为什么有人天生火旺？"></textarea>
-    <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px">
-      <button onclick="closeNewProject()">取消</button>
-      <button class="primary" onclick="createProject()">AI 调研并建档</button>
-    </div>
-  </div>
-</div>
-
-<!-- 项目管理：季/集树 -->
+<!-- 项目管理弹窗 -->
 <div class="popup" id="manager" onclick="if(event.target==this)closeManager()">
   <div class="box">
-    <h3>项目管理 · 季与集</h3>
-    <p>新建季后集默认加入当前季；集可改名、删除（至少保留一集）。</p>
+    <h3>项目管理 · 项目 › 季 › 集</h3>
+    <p>集即视频，季是集的集合，项目是季的集合。集可改名、删除（至少保留一集）。</p>
     <div id="mgrTree"></div>
     <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:14px">
       <button onclick="addSeasonUI()">＋ 新建季</button>
       <button onclick="closeManager()">完成</button>
+    </div>
+  </div>
+</div>
+
+<!-- 新建系列 -->
+<div class="popup" id="newProject" onclick="if(event.target==this)closeNewProject()">
+  <div class="box" style="width:520px">
+    <h3>新建系列 · 从一个选题想法开始</h3>
+    <p>输入一句话选题想法，AI 调研后建档（系列 → 季 → 首集，选题/脚本进入草稿）。</p>
+    <label>系列名</label><input id="npSeries" style="width:100%" value="魔道科普">
+    <label>季名</label><input id="npSeason" style="width:100%" value="第一季">
+    <label>首集标题</label><input id="npTitle" style="width:100%" placeholder="第 01 集 · 火从哪里来">
+    <label>选题想法（一句话）</label>
+    <textarea id="npTopic" class="ta" style="min-height:60px" placeholder="例如：修仙世界里，为什么有人天生火旺？"></textarea>
+    <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px">
+      <button onclick="closeNewProject()">取消</button>
+      <button class="primary" onclick="createProject()">AI 调研并建档</button>
     </div>
   </div>
 </div>
@@ -270,23 +278,6 @@
     <p id="popupTime"></p>
     <div id="popupList"></div>
     <div style="margin-top:13px;text-align:right"><button onclick="closePopup()">关闭</button></div>
-  </div>
-</div>
-
-<div class="popup" id="overflow" onclick="if(event.target==this)closeOverflow()">
-  <div class="box">
-    <h3>硬约束冲突：装不下，先报数字</h3>
-    <p>口播长于画面窗口时，系统不自动提速，由你选处理方式。</p>
-    <table class="numtable">
-      <tr><th>段</th><th>可用</th><th>实际</th><th>差</th><th>压缩倍数</th><th>句间间隙</th></tr>
-      <tr><td>段四</td><td>22.40s</td><td>23.66s</td><td>+1.26s</td><td>×1.056</td><td>0.10s</td></tr>
-    </table>
-    <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">
-      <button onclick="resolveOverflow('cut')">减字（改口播稿）</button>
-      <button onclick="resolveOverflow('extend')">延长画面窗口</button>
-      <button onclick="resolveOverflow('speed')">接受压缩 ×1.056</button>
-      <button onclick="closeOverflow()">取消</button>
-    </div>
   </div>
 </div>
 
@@ -322,7 +313,7 @@ const CTX_CHIPS={
 const GLOBAL_CHIPS=['确认当前工件','重新生成下游'];
 let S=null,selArtifact='vo_text',selVersion=null,pinned=false,cueTarget=72.2;
 let playTimer=null,playPos=0;
-let folded={};   // 文件浏览器：工件 id → 历史是否折叠
+let folded={},treeOpen={};   // 文件浏览器折叠 / 项目树展开
 
 async function api(path,body){
   const opt=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{};
@@ -332,44 +323,104 @@ async function api(path,body){
   return data;
 }
 async function refresh(){
-  S=await api('/api/state?episode='+encodeURIComponent(S?S.project.current:'EP01'));
+  S=await api('/api/state?episode='+encodeURIComponent(S&&S.project?S.project.current:'EP01'));
   if(!selVersion)selVersion=(art(selArtifact).versions[0]||{}).version||null;
   renderAll();
 }
-function renderAll(){renderNav();renderBoard();renderFiles();renderChat();renderChips();renderGate();renderInspector();renderProj();}
+function renderAll(){
+  if(S.home.mode==='home'){showHome();}
+  else{showApp();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();}
+}
 function art(k){return S.artifacts.find(a=>a.id===k);}
 function ver(k,v){return (art(k).versions||[]).find(x=>x.version===v);}
-function curSeason(){return S.project.current_season||'';}
-function epsOfSeason(name){const s=S.project.seasons.find(x=>x.name===name);return s?s.episodes:[];}
 
-/* ---- 项目管理器导航 ---- */
-function renderNav(){
-  const p=S.project;
-  document.getElementById('pnSeries').textContent=p.series;
-  // 季 tabs
-  const sb=document.getElementById('seasonTabs');sb.innerHTML='';
-  p.seasons.forEach(s=>{
-    const t=document.createElement('span');
-    t.className='stab'+(s.name===curSeason()?' on':'');
-    t.textContent=s.name;
-    t.setAttribute('onclick','selectSeason(\''+s.name.replace(/'/g,"\\'")+'\')');
-    sb.appendChild(t);
+/* ---- 首页 / 工作台 切换 ---- */
+function showHome(){
+  document.getElementById('homeView').style.display='flex';
+  document.getElementById('appView').style.display='none';
+  const log=document.getElementById('homeLog');log.innerHTML='';
+  (S.home.messages||[]).forEach(m=>{
+    const e=document.createElement('div');
+    e.className='hmsg '+(m.who==='AI'?'ai':'user');
+    e.innerHTML=(m.who==='AI'?'<div class="ava">K</div>':'')+'<div class="bubble">'+m.text+'</div>';
+    log.appendChild(e);
   });
-  // 集 tabs（当前季）
-  const eb=document.getElementById('epTabs');eb.innerHTML='';
-  epsOfSeason(curSeason()).forEach(e=>{
-    const t=document.createElement('span');
-    t.className='stab'+(e.id===p.current?' on':'');
-    t.textContent='第'+e.id.slice(2)+'集·'+e.title;
-    t.title=e.stage;
-    t.setAttribute('onclick','switchEpisode(\''+e.id+'\')');
-    eb.appendChild(t);
-  });
+  log.scrollTop=log.scrollHeight;
+  // 有历史项目时显示"继续做"
+  const box=document.getElementById('homeExisting');
+  const eps=allEps();
+  if(eps.length){
+    box.style.display='block';
+    box.innerHTML='已有项目：<b>'+S.project.series+'</b>（'+eps.length+' 集）'
+      +eps.slice(0,4).map(e=>'<span class="pick" onclick="pickProject(\''+e.id+'\')">'+e.title+'</span>').join('')
+      +(eps.length>4?' 等':'')
+      +'<span class="pick" onclick="pickProject(\''+eps[0].id+'\')" style="margin-left:8px">进入工作台 →</span>';
+  }else box.style.display='none';
+  // 聊过天 → 显示创建确认条
+  const talked=(S.home.messages||[]).some(m=>m.who==='客户');
+  document.getElementById('homeConfirm').classList.toggle('show',talked);
 }
-function selectSeason(name){
-  // 切季：优先切到该季第一个集
-  const eps=epsOfSeason(name);
-  if(eps.length)switchEpisode(eps[0].id);
+function showApp(){
+  document.getElementById('homeView').style.display='none';
+  document.getElementById('appView').style.display='flex';
+}
+function allEps(){const out=[];S.project.seasons.forEach(s=>s.episodes.forEach(e=>out.push(e)));return out;}
+
+/* ---- 首页对话 ---- */
+async function sendHome(){
+  const el=document.getElementById('homeInput'),t=el.value.trim();if(!t)return;
+  el.value='';
+  try{
+    S=await api('/api/action',{type:'home_chat',text:t});
+    showHome();
+  }catch(e){alert(e.message);}
+}
+async function startFromHome(){
+  const body={type:'start_project',
+    series:document.getElementById('hcSeries').value,
+    season:document.getElementById('hcSeason').value,
+    title:document.getElementById('hcTitle').value||'第一集',
+    topic:''};
+  try{S=await api('/api/action',body);showApp();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();}
+  catch(e){alert(e.message);}
+}
+async function pickProject(id){
+  try{S=await api('/api/action',{type:'pick_project',episode:id});showApp();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();}
+  catch(e){alert(e.message);}
+}
+async function goHomeUI(){
+  try{S=await api('/api/action',{type:'go_home'});showHome();}
+  catch(e){alert(e.message);}
+}
+
+/* ---- 项目管理树：项目 › 季 › 集 ---- */
+function renderTree(){
+  const el=document.getElementById('tree');el.innerHTML='';
+  const p=S.project;
+  const proj=document.createElement('div');
+  proj.className='t-project'+(treeOpen.series?' open':'');
+  proj.innerHTML='<span class="arrow">▶</span> 📁 '+p.series
+    +' <span class="hint" style="font-weight:400">（'+allEps().length+' 集）</span>';
+  proj.setAttribute('onclick','treeOpen.series=!treeOpen.series;renderTree()');
+  el.appendChild(proj);
+  if(treeOpen.series||allEps().length===0){
+    p.seasons.forEach(s=>{
+      const se=document.createElement('div');
+      const open=treeOpen[s.name]||allEps().length===0;
+      se.className='t-season'+(open?' open':'');
+      se.innerHTML='<span class="arrow">▶</span><span class="nm">'+s.name+'</span><span class="cnt">'+s.episodes.length+'</span>';
+      se.setAttribute('onclick','treeOpen[\''+s.name.replace(/'/g,"\\'")+'\']=!treeOpen[\''+s.name.replace(/'/g,"\\'")+'\'];renderTree()');
+      el.appendChild(se);
+      if(open)s.episodes.forEach(e=>{
+        const ep=document.createElement('div');
+        ep.className='t-ep'+(e.id===p.current?' on':'');
+        ep.innerHTML='<span class="dot"></span>第'+e.id.slice(2)+'集·'+e.title;
+        ep.title=e.stage||'';
+        ep.setAttribute('onclick','switchEpisode(\''+e.id+'\')');
+        el.appendChild(ep);
+      });
+    });
+  }
 }
 function switchEpisode(epId){
   if(S.project.current===epId)return;
@@ -377,68 +428,36 @@ function switchEpisode(epId){
   refresh();
 }
 
-/* ---- 工作流板：空态 = 骨架 + 从零入口 ---- */
-function renderBoard(){
-  const b=document.getElementById('board');
-  const eps=epsOfSeason(curSeason());
-  if(!eps.length){
-    b.innerHTML='<div class="empty-board"><div class="empty-card">'
-      +'<div class="big">🌱</div><h3>这一季还是空的</h3>'
-      +'<p>工作流骨架已就绪：选题立项 → 口播稿 → 口播音/字幕 → 动画分段 → 配乐 → 融合 → 封面发稿。<br>'
-      +'从零开始：录入一个选题想法，AI 调研后建第一集。</p>'
-      +'<button class="primary" style="padding:8px 22px;font-size:13px" onclick="showNewProject()">从零开始建设项目</button>'
-      +'</div></div>';
-    return;
-  }
-  b.innerHTML='';
-  STAGES.forEach(st=>{
-    const col=document.createElement('div');col.className='stage-col';
-    let h='<div class="stage-head"><b>'+st.id+'</b><span>'+st.name+'</span></div>';
-    st.items.forEach(k=>{
-      const a=art(k);
-      h+='<div class="art s-'+a.status+(selArtifact===k?' sel':'')+'" onclick="selectArtifact(\''+k+'\',null)">'
-       +'<span class="dot"></span><span class="ico">'+ico(k)+'</span>'
-       +'<span class="nm">'+a.name+'</span><span class="ver">'+a.version+'</span></div>';
-    });
-    col.innerHTML=h;b.appendChild(col);
-  });
-}
-function ico(k){
-  return {project:'🏷️',topic:'🔍',script:'📜',vo_text:'✍️',vo_audio:'🔊',subs:'💬',
-    anim1:'🎞️',anim2:'🎞️',anim3:'🎞️',bgm_catalog:'🎵',bgm_cue:'⏱️',
-    bgm_mix:'🎚️',merged:'🎬',cover:'🖼️',meta:'🏷️'}[k]||'◻';
-}
-
-/* ---- 文件浏览器：组折叠，最新置顶 ---- */
+/* ---- 文件浏览器（历史折叠） ---- */
 function renderFiles(){
   const el=document.getElementById('files');el.innerHTML='';
   STAGES.forEach(st=>{
     st.items.forEach(k=>{
       const a=art(k);if(!a)return;
       const isFolded=folded[k];
-      const latest=a.versions[0];
       const grp=document.createElement('div');grp.className='grp';
       let h='<div class="grp-head" onclick="toggleFold(\''+k+'\')">'
-        +'<span class="ico">'+ico(k)+'</span><b>'+a.name+' · '+a.version+'</b>'
-        +'<span class="fold">'+(isFolded?'▸ 展开 '+((a.versions||[]).length-1)+' 个历史版本':'▾ 最新')+'</span></div>';
-      if(!isFolded){
-        (a.versions||[]).forEach(v=>{
-          const isSel=(selArtifact===k&&selVersion===v.version);
-          const isLatest=v.version===a.version;
-          h+='<div class="fnode'+(isSel?' sel':'')+(isLatest?' latest':'')+'" '
-            +'onclick="selectArtifact(\''+k+'\',\''+v.version+'\')">'
-            +'<span class="fn">'+v.version+(isLatest?' <span class="badge">最新</span>':'')+'</span>'
-            +'<span class="fv">'+v.ts.slice(11,16)+' · '+((v.word_count||0))+'字</span></div>';
-        });
-      }else{
-        h+='<div class="fhist" style="padding:4px 0 4px 10px;font-size:10px;color:var(--muted)">历史版本已折叠，点组名展开</div>';
-      }
+        +'<span>'+ico(k)+'</span><b>'+a.name+' · '+a.version+'</b>'
+        +'<span class="fold">'+(isFolded?'▸ 展开 '+((a.versions||[]).length-1)+' 个历史':'▾ 最新')+'</span></div>';
+      if(!isFolded)(a.versions||[]).forEach(v=>{
+        const isSel=(selArtifact===k&&selVersion===v.version);
+        const isLatest=v.version===a.version;
+        h+='<div class="fnode'+(isSel?' sel':'')+(isLatest?' latest':'')+'" onclick="selectArtifact(\''+k+'\',\''+v.version+'\')">'
+          +'<span class="fn">'+v.version+(isLatest?' <span class="badge">最新</span>':'')+'</span>'
+          +'<span class="fv">'+v.ts.slice(11,16)+' · '+((v.word_count||0))+'字</span></div>';
+      });
       grp.innerHTML=h;el.appendChild(grp);
     });
   });
 }
 function toggleFold(k){folded[k]=!folded[k];renderFiles();}
+function ico(k){
+  return {project:'🏷️',topic:'🔍',script:'📜',vo_text:'✍️',vo_audio:'🔊',subs:'💬',
+    anim1:'🎞️',anim2:'🎞️',anim3:'🎞️',bgm_catalog:'🎵',bgm_cue:'⏱️',
+    bgm_mix:'🎚️',merged:'🎬',cover:'🖼️',meta:'🏷️'}[k]||'◻';
+}
 
+/* ---- AI 对话 ---- */
 function renderChat(){
   const el=document.getElementById('chat');el.innerHTML='';
   (S.threads[selArtifact]||[]).forEach(m=>{
@@ -456,40 +475,29 @@ function renderChips(){
     s.setAttribute('onclick','quick(this.textContent)');el.appendChild(s);
   });
 }
-function renderGate(){
-  document.getElementById('mergeBtn').disabled=!S.gate.ok;
-  const t=document.getElementById('gateTxt');
-  t.textContent=S.gate.ok?'确认门通过：全部已定，可生成发稿物料':'确认门拦截：'+S.gate.reason;
-  t.className='txt'+(S.gate.ok?'':' bad');
-}
 function renderProj(){
   document.getElementById('projVer').textContent=S.project_version;
 }
 
-function waveHTML(cls){
-  let h='<div class="wave '+cls+'">';
-  for(let i=0;i<42;i++){const v=7+((i*37)%23)*1.8;h+='<i style="height:'+v+'px"></i>';}
-  return h+'</div>';
-}
+/* ---- 工件编辑窗 ---- */
 function renderInspector(){
   const k=selArtifact,a=art(k),v=ver(k,selVersion),el=document.getElementById('inspector');
   if(!v)return;
   let h='<div class="art-head"><span>'+ico(k)+'</span><span class="big">'+a.name+'</span><span class="state">'+LABEL[a.status]+'</span></div>';
   h+='<div class="verline">版本 <b>'+v.version+'</b> · '+v.ts.slice(0,16)+' · 项目版本 <b>'+S.project_version+'</b></div>';
   if(k==='project'){
-    h+='<div class="panel"><h4>项目名称 · 系列 › 季 › 集</h4>'
-      +'<label>项目名（编辑保存即成新版本，置顶到文件浏览器）</label>'
+    h+='<div class="panel"><h4>项目名称</h4>'
       +'<textarea class="ta" id="txtArea">'+(a.content||'')+'</textarea>'
       +'<div class="btnrow"><button class="primary" onclick="saveText(\'project\')">保存项目名</button>'
       +'<button onclick="showManager()">管理季与集</button></div></div>';
     h+='<div class="panel"><h4>项目版本规则</h4>'
-      +'<div style="font-size:11px;color:var(--muted)">主版本跟随融合片（当前 v'+S.project_version.split('.')[0]+'）；小数点 = 融合前六工件次版本等权平均（当前 .'+S.project_version.split('.')[1]+'）</div></div>';
+      +'<div class="hint">主版本跟随融合片（v'+S.project_version.split('.')[0]+'）；小数点 = 融合前六工件次版本等权平均（.'+S.project_version.split('.')[1]+'）</div></div>';
     return;
   }
-  h+='<div style="font-size:11px;color:var(--muted);margin-bottom:10px">依赖：'+(a.deps.length?a.deps.map(d=>art(d).name).join('、'):'无')
+  h+='<div class="hint" style="margin-bottom:10px">依赖：'+(a.deps.length?a.deps.map(d=>art(d).name).join('、'):'无')
     +'　|　被依赖：'+(S.artifacts.filter(x=>x.deps.includes(k)).map(x=>x.name).join('、')||'无')+'</div>';
   if(a.kind==='text'||a.kind==='meta'){
-    h+='<div class="panel"><h4>稿件编辑 · 手工可改（AI 对话在下方）</h4>';
+    h+='<div class="panel"><h4>稿件编辑 · 手工可改（AI 对话在左侧）</h4>';
     h+='<textarea class="ta" id="txtArea">'+v.content+'</textarea>';
     h+='<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>本版本字数（含标点）</span><span><b>'+(v.word_count||0)+'</b> 字 ÷ 4.9 ≈ '+((v.word_count||0)/4.9).toFixed(1)+'s</span></div>';
     h+='<div class="btnrow"><button class="primary" onclick="saveText(\''+k+'\')">保存修改</button>'
@@ -515,7 +523,7 @@ function renderInspector(){
       +'<div class="progress"><div id="playBar"></div></div>'
       +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\''+a.name+'\')">播放</button>'
       +'<button onclick="regenAnim(\''+k+'\')">重新生成这段</button></div>'
-      +'<label>修改提示词（也可在下方对 AI 说）</label><textarea class="ta" id="animPrompt" style="min-height:50px">暗黑幻想，火星自人物掌心升起，缓慢推镜，冷暖对撞</textarea>'
+      +'<label>修改提示词（也可在左侧对 AI 说）</label><textarea class="ta" id="animPrompt" style="min-height:48px">暗黑幻想，火星自人物掌心升起，缓慢推镜，冷暖对撞</textarea>'
       +'<label>风格</label><select style="width:100%"><option>暗黑幻想 / 2.5D plate</option><option>水墨</option><option>写实纪录片</option></select>'
       +'<label>运镜</label><select style="width:100%"><option>缓慢推近</option><option>环绕</option><option>固定</option></select></div>';
   }
@@ -524,17 +532,13 @@ function renderInspector(){
     h+='<div class="panel"><h4>① 候选与拍板</h4><div class="cue-list">';
     [['01 Dark Trailer · 主选','Pixabay · Content ID 风险'],['02 Cinematic Tension','Pixabay'],['03 Deep Space','Pixabay'],['04 Nebula Drone','Pixabay']].forEach((c,i)=>{
       h+='<div class="cue'+(i===0?' on':'')+'" onclick="pickCue(this)"><span class="nm">'+c[0]+'</span><span class="lic">'+c[1]+'</span></div>';});
-    h+='</div><div class="btnrow"><button id="playBtn" onclick="togglePlay(\'候选曲目\')">试听</button></div></div>';
-    h+='<div class="panel"><h4>②③ RMS 分析</h4>'+waveHTML('bgm')
-      +'<div class="btnrow"><button onclick="runRms()">重新扫描</button></div></div>';
+    h+='</div></div>';
+    h+='<div class="panel"><h4>②③ RMS 分析</h4>'+waveHTML('bgm')+'</div>';
     h+='<div class="panel"><h4>④ 卡点对齐</h4>'
-      +'<label>目标时刻（画面高潮帧）：<b id="cueT">'+cueTarget.toFixed(1)+'s</b></label>'
+      +'<label>目标时刻：<b id="cueT">'+cueTarget.toFixed(1)+'s</b></label>'
       +'<input class="slider" type="range" min="60" max="85" step="0.1" value="'+cueTarget+'" oninput="moveCue(this.value)">'
       +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>startFrom</span><span id="cueStart">'+(96-cueTarget).toFixed(1)+'s</span></div>'
       +'<div class="btnrow"><button class="primary" onclick="applyCue()">应用到混音</button></div></div>';
-    h+='<div class="panel"><h4>⑤⑥ 混音曲线与实测验证</h4>'
-      +'<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:11px"><span>人声 duck</span><span>0.31</span></div>'
-      +'<div class="btnrow"><button onclick="verifyBgm()">实测验证</button></div></div>';
   }
   if(a.kind==='video'){
     h+='<div class="panel"><h4>融合片</h4>'
@@ -547,7 +551,7 @@ function renderInspector(){
   }
   if(a.kind==='cover'){
     h+='<div class="panel"><h4>头图预览</h4>'
-      +'<div class="preview" style="height:150px" id="coverStage"><div class="halo"></div><div class="ridge"></div><div class="tag">人身上都有一团火</div></div>'
+      +'<div class="preview" style="height:140px" id="coverStage"><div class="halo"></div><div class="ridge"></div><div class="tag">人身上都有一团火</div></div>'
       +'<div class="btnrow"><button class="primary" onclick="genCover()">重新生成头图</button><button onclick="selectArtifact(\'meta\',null)">编辑标题与描述</button></div></div>';
   }
   el.innerHTML=h;
@@ -609,7 +613,6 @@ async function pickCue(el){
   document.querySelectorAll('.cue').forEach(x=>x.classList.remove('on'));el.classList.add('on');
   await sendChatWith(selArtifact,'换候选曲');
 }
-function runRms(){alert('RMS 扫描完成：硬起点 96.0s，1 秒内 +8.5dB。');}
 function moveCue(v){cueTarget=parseFloat(v);
   document.getElementById('cueT').textContent=cueTarget.toFixed(1)+'s';
   document.getElementById('cueStart').textContent=(96-cueTarget).toFixed(1)+'s';}
@@ -634,8 +637,6 @@ async function runQc(){
 
 /* ---- 项目管理 ---- */
 function showNewProject(){
-  document.getElementById('npTitle').textContent='从零开始建设项目 · 从一个选题想法开始';
-  document.getElementById('npDesc').textContent='客户输入一句话选题想法，AI 做调研给建议，确认后建集（选题 + 脚本工件进入草稿）。';
   document.getElementById('newProject').classList.add('show');
 }
 function closeNewProject(){document.getElementById('newProject').classList.remove('show');}
@@ -643,10 +644,14 @@ async function createProject(){
   const body={type:'new_project',
     series:document.getElementById('npSeries').value,
     season:document.getElementById('npSeason').value,
-    title:document.getElementById('npTitle2').value,
+    title:document.getElementById('npTitle').value,
     topic:document.getElementById('npTopic').value};
-  try{ await api('/api/action',body); closeNewProject(); await refresh(); }
-  catch(e){ alert(e.message); }
+  try{
+    S=await api('/api/action',body);
+    closeNewProject();
+    S.home.mode='workbench';
+    showApp();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();
+  }catch(e){ alert(e.message); }
 }
 function addSeasonUI(){
   const name=prompt('新季名称：','第二季');
@@ -655,26 +660,21 @@ function addSeasonUI(){
     .then(()=>refresh()).catch(e=>alert(e.message));
 }
 function addEpisodeUI(){
-  const title=prompt('集标题：','第 '+String(epsOfSeason(curSeason()).length+1).padStart(2,'0')+' 集 · 新选题');
+  const title=prompt('集标题：','第 '+String(allEps().length+1).padStart(2,'0')+' 集 · 新选题');
   if(!title||!title.trim())return;
-  api('/api/action',{type:'add_episode',season:curSeason(),title:title.trim()})
+  api('/api/action',{type:'add_episode',season:S.project.current_season,title:title.trim()})
     .then(()=>refresh()).catch(e=>alert(e.message));
 }
-function showManager(){
-  renderManager();
-  document.getElementById('manager').classList.add('show');
-}
+function showManager(){renderManager();document.getElementById('manager').classList.add('show');}
 function closeManager(){document.getElementById('manager').classList.remove('show');}
 function renderManager(){
   const box=document.getElementById('mgrTree');box.innerHTML='';
   S.project.seasons.forEach(s=>{
     const d=document.createElement('div');d.className='mgr-season';
-    let h='<h4>📂 '+s.name
-      +' <button onclick="renameSeasonUI(\''+s.name.replace(/'/g,"\\'")+'\')">改名</button></h4>';
-    if(!s.episodes.length)h+='<div style="font-size:11px;color:var(--muted);padding:4px 8px">（空季 · 点「＋ 新集」加入第一集）</div>';
+    let h='<h4>📂 '+s.name+' <button onclick="renameSeasonUI(\''+s.name.replace(/'/g,"\\'")+'\')">改名</button></h4>';
+    if(!s.episodes.length)h+='<div class="hint" style="padding:4px 8px">（空季）</div>';
     s.episodes.forEach(e=>{
       h+='<div class="mgr-ep"><span class="t">第'+e.id.slice(2)+'集 · '+e.title+'</span>'
-        +'<span class="st">'+e.stage+'</span>'
         +'<button onclick="renameEpisodeUI(\''+e.id+'\')">改名</button>'
         +'<button onclick="deleteEpisodeUI(\''+e.id+'\')">删除</button></div>';
     });
@@ -687,7 +687,7 @@ function renameSeasonUI(old){
     .then(()=>{renderManager();refresh();}).catch(e=>alert(e.message));
 }
 function renameEpisodeUI(id){
-  const cur=epsOfSeason(curSeason()).find(e=>e.id===id);
+  const cur=allEps().find(e=>e.id===id);
   const n=prompt('集改名：',cur?cur.title:'');if(!n||!n.trim())return;
   api('/api/action',{type:'rename_episode',id:id,title:n.trim()})
     .then(()=>{renderManager();refresh();}).catch(e=>alert(e.message));
@@ -696,11 +696,6 @@ function deleteEpisodeUI(id){
   if(!confirm('确定删除这一集？集内工件一并移除。'))return;
   api('/api/action',{type:'delete_episode',id:id})
     .then(()=>{renderManager();refresh();}).catch(e=>alert(e.message));
-}
-function editSeries(){
-  const n=prompt('系列改名：',S.project.series);if(!n||!n.trim())return;
-  api('/api/action',{type:'rename_series',name:n.trim()})
-    .then(refresh).catch(e=>alert(e.message));
 }
 
 /* ---- 播放 ---- */
@@ -741,17 +736,11 @@ async function pinHere(ev){
 function jumpTo(k){closePopup();selectArtifact(k,null);}
 function closePopup(){document.getElementById('popup').classList.remove('show');}
 
-function showOverflow(){document.getElementById('overflow').classList.add('show');}
-function closeOverflow(){document.getElementById('overflow').classList.remove('show');}
-function resolveOverflow(mode){
-  closeOverflow();
-  const m={cut:'按"减字"处理：我已在口播稿标出可砍的 18 个字，改完再保存。',
-           extend:'按"延长画面"处理：段四窗口从 22.40s 延到 23.70s，动画时序需重排。',
-           speed:'按你确认的"接受压缩 ×1.056"处理：句间只剩 0.10s，已写入决策日志。'};
-  sendChatWith('vo_text',mode==='cut'?'减字':mode==='extend'?'延长画面':'接受压缩 ×1.056');
-  alert(m[mode]);
+function waveHTML(cls){
+  let h='<div class="wave '+cls+'">';
+  for(let i=0;i<42;i++){const v=7+((i*37)%23)*1.8;h+='<i style="height:'+v+'px"></i>';}
+  return h+'</div>';
 }
-function reset(){location.reload();}
 
 refresh();
 </script>
