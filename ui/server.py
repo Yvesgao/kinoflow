@@ -134,6 +134,7 @@ class Workbench:
         self.project_tree = {"series": "", "seasons": []}
         self.current = None
         self.home_messages = []
+        self.home = {}
         self.mode = "home"
         if os.path.isfile(STATE_FILE):
             try:
@@ -201,8 +202,50 @@ class Workbench:
                      % text[:60])
         self.home_messages.append({"who": "AI", "text": reply,
                                    "ts": _now()})
+        # 聊过几句后，AI 拟好项目结构（系列/季/集标题），前端再弹确认条
+        user_msgs = [m for m in self.home_messages if m["who"] == "客户"]
+        if len(user_msgs) >= 2 and "proposal" not in self.home:
+            self.home["proposal"] = self._propose_structure(
+                user_msgs[-1]["text"], user_msgs[0]["text"])
+            self.home_messages.append({
+                "who": "AI",
+                "text": "我按刚才的对话拟了个项目结构，你看行不行——"
+                        "系列「%s」· %s · 首集「%s」。直接改或点「开始创建视频」。"
+                % (self.home["proposal"]["series"],
+                   self.home["proposal"]["season"],
+                   self.home["proposal"]["title"]),
+                "ts": _now()})
         self._save()
         return 200, self.state()
+
+    def _propose_structure(self, last_text, first_text):
+        """AI 拟项目结构：LLM 可用则让 LLM 拟，否则规则拟（不编造）。"""
+        try:
+            out = self.llm.chat(build_messages(
+                "根据我们的对话，拟一个项目结构，只输出这四行：\n"
+                "系列：<系列名>\n季：<季名>\n首集标题：<集标题>\n"
+                "要求：名字要像真实视频项目，不要解释。",
+                "项目结构", first_text + "\n" + last_text))
+            self.ledger.record("home_proposal", out["prompt_chars"],
+                              out["completion_chars"], out["cost"], True)
+            lines = out["text"].splitlines()
+            kv = {}
+            for ln in lines:
+                for key in ("系列", "季", "首集标题"):
+                    if ln.startswith(key):
+                        kv[key] = ln.split("：", 1)[-1].strip()
+            return {"series": kv.get("系列") or "我的视频项目",
+                    "season": kv.get("季") or "第一季",
+                    "title": kv.get("首集标题") or "第一集"}
+        except (LLMConfigError, LLMCallError):
+            import re
+            topic = re.sub(
+                r"^(我想做|我想|想要|打算|准备|做一个|做)", "",
+                first_text or last_text)
+            topic = re.sub(r"[，。？！,.?!\s]+.*$", "", topic)[:10]
+            return {"series": (topic or "我的视频项目") + "科普",
+                    "season": "第一季",
+                    "title": "第 01 集 · " + (topic or "开场")}
 
     def start_project(self, body):
         """首页确认 → 创建项目 → 展开工作台。"""
@@ -458,6 +501,7 @@ class Workbench:
                                 current_season=self.current_season(),
                                 title=ep.title),
                 "home": {"messages": self.home_messages,
+                         "proposal": self.home.get("proposal"),
                          "mode": self.mode,
                          "projects": [
                              {"series": self.project_tree["series"],
@@ -509,6 +553,7 @@ class Workbench:
             "current": self.current,
             "mode": self.mode,
             "home_messages": self.home_messages,
+            "home": self.home,
             "project_tree": self.project_tree,
             "episodes": {eid: ep.to_dict() for eid, ep in self.episodes.items()},
         }
@@ -530,6 +575,7 @@ class Workbench:
         self.current = data["current"]
         self.mode = data.get("mode", "workbench")
         self.home_messages = data.get("home_messages", [])
+        self.home = data.get("home", {})
         for eid, ed in data["episodes"].items():
             ep = Episode.from_dict(ed)
             for aid in ep.artifacts:
