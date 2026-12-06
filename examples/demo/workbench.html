@@ -239,7 +239,7 @@
     <div class="title">🎬 KinoFlow 工作台 <span class="ver" id="projVer">v3.0</span></div>
     <div style="display:flex;gap:6px">
       <button onclick="showSettings()">⚙ 系统设置</button>
-      <button onclick="showManager()">项目管理</button>
+      <button onclick="showProjectSwitcher()">项目切换</button>
       <button onclick="goHomeUI()">← 返回首页</button>
     </div>
   </div>
@@ -262,7 +262,7 @@
       <div class="tree-body" id="tree"></div>
       <div class="tree-foot">
         <button onclick="addEpisodeUI()">＋集</button>
-        <button onclick="showNewProject()">＋新系列</button>
+        <button onclick="showProjectSwitcher()">切换项目</button>
       </div>
     </section>
 
@@ -315,6 +315,19 @@
     <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:14px">
       <button onclick="closeSettings()">取消</button>
       <button class="primary" onclick="saveSettings()">保存并生效</button>
+    </div>
+  </div>
+</div>
+
+<!-- 项目切换弹窗：多项目并行 -->
+<div class="popup" id="projSwitch" onclick="if(event.target==this)closeProjectSwitcher()">
+  <div class="box" style="width:460px">
+    <h3>项目切换 · 同时修改多个项目</h3>
+    <p>点项目即切换整棵工作树；新建项目从首页对话或这里发起。</p>
+    <div id="projList"></div>
+    <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:14px">
+      <button onclick="newProjectUI()">＋ 新建项目</button>
+      <button onclick="closeProjectSwitcher()">完成</button>
     </div>
   </div>
 </div>
@@ -445,15 +458,14 @@ function showHome(){
     log.appendChild(e);
   });
   log.scrollTop=log.scrollHeight;
-  // 有历史项目时显示"继续做"
+  // 有历史项目时显示"继续做"（多项目并列）
   const box=document.getElementById('homeExisting');
-  const eps=allEps();
-  if(eps.length){
+  const projects=S.home.projects||[];
+  if(projects.length){
     box.style.display='block';
-    box.innerHTML='已有项目：<b>'+S.project.series+'</b>（'+eps.length+' 集）'
-      +eps.slice(0,4).map(e=>'<span class="pick" onclick="pickProject(\''+e.id+'\')">'+e.title+'</span>').join('')
-      +(eps.length>4?' 等':'')
-      +'<span class="pick" onclick="pickProject(\''+eps[0].id+'\')" style="margin-left:8px">进入工作台 →</span>';
+    box.innerHTML='已有项目：'
+      +projects.map(p=>'<b>'+p.series+'</b>（'+p.episode_count+' 集）'
+        +'<span class="pick" onclick="enterProject(\''+p.id+'\')">进入 →</span>').join('　');
   }else box.style.display='none';
   // AI 拟好项目结构（聊过几句后）→ 显示确认条，AI 值预填
   const prop=S.home.proposal;
@@ -847,6 +859,47 @@ function addEpisodeUI(){
   if(!title||!title.trim())return;
   api('/api/action',{type:'add_episode',season:S.project.current_season,title:title.trim()})
     .then(()=>refresh()).catch(e=>alert(e.message));
+}
+/* 项目切换器（多项目并行） */
+function showProjectSwitcher(){renderProjectList();document.getElementById('projSwitch').classList.add('show');}
+function closeProjectSwitcher(){document.getElementById('projSwitch').classList.remove('show');}
+function renderProjectList(){
+  const box=document.getElementById('projList');box.innerHTML='';
+  (S.projects||[]).forEach(p=>{
+    const d=document.createElement('div');d.className='mgr-ep';
+    d.innerHTML='<span class="t">📁 '+p.series+' <span class="st">（'+p.episode_count+' 集）</span></span>'
+      +(p.current?'<span class="st" style="color:var(--green)">当前</span>':'')
+      +'<button onclick="switchProjectUI(\''+p.id+'\')"'+(p.current?' disabled':'')+'>切换</button>'
+      +'<button onclick="renameProjectUI(\''+p.id+'\')">改名</button>'
+      +'<button onclick="deleteProjectUI(\''+p.id+'\')">删除</button>';
+    box.appendChild(d);
+  });
+}
+async function switchProjectUI(id){
+  try{S=await api('/api/action',{type:'switch_project',id:id});closeProjectSwitcher();renderAll();}
+  catch(e){alert(e.message);}
+}
+async function enterProject(id){
+  try{S=await api('/api/action',{type:'switch_project',id:id});showApp();renderAll();}
+  catch(e){alert(e.message);}
+}
+async function newProjectUI(){
+  const series=prompt('新项目名：','新系列');if(!series||!series.trim())return;
+  const season=prompt('季名：','第一季')||'第一季';
+  const title=prompt('首集标题：','第 01 集 · 开场')||'第 01 集 · 开场';
+  try{S=await api('/api/action',{type:'new_project',series:series.trim(),season:season.trim(),title:title.trim()});closeProjectSwitcher();renderAll();}
+  catch(e){alert(e.message);}
+}
+async function renameProjectUI(id){
+  const cur=(S.projects||[]).find(p=>p.id===id);
+  const n=prompt('项目改名：',cur?cur.series:'');if(!n||!n.trim())return;
+  try{await api('/api/action',{type:'rename_series',name:n.trim()});renderProjectList();renderAll();}
+  catch(e){alert(e.message);}
+}
+async function deleteProjectUI(id){
+  if(!confirm('删除这个项目？项目下的集与工件一并移除。'))return;
+  try{S=await api('/api/action',{type:'delete_project',id:id});closeProjectSwitcher();renderAll();}
+  catch(e){alert(e.message);}
 }
 function showManager(){renderManager();document.getElementById('manager').classList.add('show');}
 function closeManager(){document.getElementById('manager').classList.remove('show');}
