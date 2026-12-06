@@ -149,28 +149,28 @@ class Workbench:
 
     # ---- 项目管理：项目（系列）→ 季 → 集（多项目可切换） ----
     def _seed(self):
+        # 从零种子：一集空骨架（项目名/选题/脚本），其余逐步生成
+        self.episodes = {
+            "EP01": self._build_episode_empty(
+                "EP01", "第 01 集 · 未命名选题"),
+        }
+        self.episodes["EP01"].artifacts["topic"].content = (
+            "选题想法：（空——在首页或导演台告诉我想做什么，"
+            "AI 调研后填入）")
+        self.episodes["EP01"].thread("topic").say(
+            "AI", "选题还是空的——告诉我你想做什么视频，我来调研建档。")
         self.project_tree = {
-            "series": "魔道科普",
+            "series": "我的视频项目",
             "seasons": [
                 {"name": "第一季", "episodes": [
-                    {"id": "EP01", "title": "火从哪里来",
-                     "stage": "选题·脚本已定稿，口播稿 v3"},
-                    {"id": "EP02", "title": "火怎么分三六九等",
-                     "stage": "选题·脚本已定稿，口播稿 v1"},
+                    {"id": "EP01", "title": "第 01 集 · 未命名选题",
+                     "stage": "新建 · 选题待录入"},
                 ]},
             ],
         }
-        self.episodes = {
-            "EP01": build_episode("EP01", "火从哪里来",
-                                 "选题想法：从魔道内部视角讲修仙世界的能量逻辑。"
-                                 "差异化：科普「火」如何决定境界。"),
-            "EP02": build_episode("EP02", "火怎么分三六九等",
-                                  "选题想法：修仙世界的火为什么有高下之分。"
-                                  "差异化：从「资源」角度讲境界差异。"),
-        }
         self.current = "EP01"
         self.projects = [{
-            "id": "P01", "series": "魔道科普",
+            "id": "P01", "series": "我的视频项目",
             "seasons": self.project_tree["seasons"],
             "current_episode": "EP01",
         }]
@@ -210,9 +210,15 @@ class Workbench:
                      % text[:60])
         self.home_messages.append({"who": "AI", "text": reply,
                                    "ts": _now()})
-        # 聊过几句后，AI 拟好项目结构（系列/季/集标题），前端再弹确认条
-        user_msgs = [m for m in self.home_messages if m["who"] == "客户"]
-        if len(user_msgs) >= 2 and "proposal" not in self.home:
+        # 出现确认条的时机：①用户明确说"想好了/开始创建" → 立即拟结构；
+        # ②聊过两句后 AI 主动拟（用户没明说但创意已聊开）。
+        user_msgs = [m for m in self.home_messages
+                     if m["who"] == "客户"]
+        explicit = any(k in m["text"] for m in user_msgs[-3:]
+                      for k in ("开始创建", "创建视频", "想好了",
+                                "可以开始", "就这个", "开工"))
+        if "proposal" not in self.home and (
+                explicit or len(user_msgs) >= 2):
             self.home["proposal"] = self._propose_structure(
                 user_msgs[-1]["text"], user_msgs[0]["text"])
             self.home_messages.append({
@@ -338,10 +344,7 @@ class Workbench:
         if topic:
             ep = self._build_episode_from_topic(ep_id, title, topic)
         else:
-            ep = build_episode(ep_id, title,
-                             "（尚未录入选题想法——在导演台与 AI 讨论后录入）")
-            for aid in ("topic", "script", "vo_text"):
-                ep.artifacts[aid].status = DRAFT
+            ep = self._build_episode_empty(ep_id, title)
         self.project_tree["seasons"].append(
             {"name": season, "episodes": [
                 {"id": ep_id, "title": title,
@@ -412,10 +415,7 @@ class Workbench:
         if topic:
             ep = self._build_episode_from_topic(ep_id, title, topic)
         else:
-            ep = build_episode(ep_id, title,
-                             "（尚未录入选题想法——在导演台与 AI 讨论后录入）")
-            for aid in ("topic", "script", "vo_text"):
-                ep.artifacts[aid].status = DRAFT
+            ep = self._build_episode_empty(ep_id, title)
         season["episodes"].append({"id": ep_id, "title": title,
                                    "stage": "新建 · 待录入选题想法"})
         self.episodes[ep_id] = ep
@@ -425,29 +425,120 @@ class Workbench:
         return 200, self.state()
 
     def _build_episode_from_topic(self, ep_id, title, topic):
+        """从零建档：只建 项目名 / 选题 / 脚本（AI 草稿待审），
+        其余工件（口播稿/配音/动画/配乐/融合…）由 advance 逐步生成。"""
         research = self._research(topic)  # 只调一次
         ep = Episode(ep_id, title)
         for aid, name, kind, deps, ver, content in SEED:
+            if aid not in ("project", "topic", "script"):
+                continue  # 其余留到逐步生成
             if aid == "topic":
                 content = topic + "\n" + research
             elif aid == "script":
-                content = "开场：%s" % topic[:40]
-            elif aid == "vo_text":
-                content = topic
+                content = ("开场：%s\n（AI 草稿 · 待你审核——改完点确认，"
+                           "再生成口播稿）" % topic[:40])
             art = Artifact(aid, name, kind, deps, content, ver)
             art.status = DRAFT
             art.history = []
             ep.add_artifact(art)
         ep.timeline = TimelineIndex(
-            [(0, 20, "anim1"), (20, 40, "anim2"), (40, 60, "anim3")],
-            related_map={"default": ["vo_text", "vo_audio", "bgm_cue"]},
-        )
+            [], related_map={"default": []})
         for aid in ep.artifacts:
             ep.thread(aid).say(
                 "AI", "这是「%s」的独立对话。你在这里提的要求只作用于这个工件。"
                 % ep.artifacts[aid].name)
         ep.thread("topic").say("AI", research)
         return ep
+
+    def _build_episode_empty(self, ep_id, title):
+        """空集建档（无选题）：同样只建骨架，选题待录入。"""
+        ep = Episode(ep_id, title)
+        for aid, name, kind, deps, ver, content in SEED:
+            if aid not in ("project", "topic", "script"):
+                continue
+            if aid == "topic":
+                content = "（尚未录入选题想法——在导演台与 AI 讨论后录入）"
+            art = Artifact(aid, name, kind, deps, content, ver)
+            art.status = DRAFT
+            art.history = []
+            ep.add_artifact(art)
+        ep.timeline = TimelineIndex([], related_map={"default": []})
+        for aid in ep.artifacts:
+            ep.thread(aid).say(
+                "AI", "这是「%s」的独立对话。你在这里提的要求只作用于这个工件。"
+                % ep.artifacts[aid].name)
+        return ep
+
+    # ---- 逐步生成：按依赖链生成下一个工件 ----
+    STEP_ORDER = ["topic", "script", "vo_text", "vo_audio", "subs",
+                  "anim1", "anim2", "anim3", "bgm_catalog", "bgm_cue",
+                  "bgm_mix", "merged", "cover", "meta"]
+
+    def advance_step(self, body):
+        """审核确认后生成下一步：AI 生成文本 / TTS 生成语音 / 派生字幕。"""
+        ep = self.episode
+        for aid in self.STEP_ORDER:
+            if aid in ep.artifacts:
+                continue
+            spec = next(s for s in SEED if s[0] == aid)
+            deps = spec[3]
+            if not all(d in ep.artifacts for d in deps):
+                continue  # 依赖未齐，等上游确认
+            self._generate_artifact(aid)
+            self.log.append("生成下一步：%s" % aid)
+            self._save()
+            return 200, self.state()
+        return 409, {"error": "没有可生成的下一步——全部工件已齐或上游未确认"}
+
+    def _generate_artifact(self, aid):
+        ep = self.episode
+        spec = next(s for s in SEED if s[0] == aid)
+        _, name, kind, deps, ver, _ = spec
+        up = "\n".join(
+            ep.artifacts[d].content for d in deps
+            if d in ep.artifacts and ep.artifacts[d].kind in ("text", "meta"))
+        content = ""
+        note = "「%s」已生成（草稿）——审完点确认，再生成下一步。" % name
+        if kind in ("text", "meta"):
+            try:
+                out = self.llm.chat(build_messages(
+                    "把上游内容整理成「%s」的正文。只输出正文本身，"
+                    "不要解释、不要标题行。" % name, name, up))
+                self.ledger.record("gen:%s" % aid,
+                                  out["prompt_chars"],
+                                  out["completion_chars"], out["cost"], True)
+                content = out["text"]
+            except (LLMConfigError, LLMCallError) as e:
+                self.ledger.record("gen:%s" % aid, 0, 0, 0.0,
+                                  False, note=str(e)[:80])
+                content = "（云端 AI 暂不可用，请直接手工编辑）"
+        elif aid == "vo_audio":
+            r = TTSGenerator().run({"text": ep.artifacts["vo_text"].content,
+                                    "voice": "云健", "out_dir": MEDIA})
+            if r.ok:
+                content = r.output["path"]
+            else:
+                note = "语音合成失败：%s。先手工审稿，合成环境修好再试。" % r.error
+        elif kind == "subs":
+            lines = [l for l in ep.artifacts["vo_text"].content.split("\n")
+                     if l.strip()]
+            content = "\n".join(
+                "%d\t%s" % (i * 3.4, l)
+                for i, l in enumerate(lines))
+        elif kind == "anim":
+            content = "提示词草稿：暗黑幻想 · 待 AI 细化（可在对话里改）"
+        elif kind == "bgm":
+            content = "候选曲目调研 · 待 AI 扫描（Pixabay 免费曲）"
+        art = Artifact(aid, name, kind, deps, content, "v1")
+        art.status = DRAFT
+        art.history = []
+        ep.add_artifact(art)
+        ep.thread(aid).say("AI", note)
+        # 动画齐了重建时间轴（环 B 打点用）
+        if all(a in ep.artifacts for a in ("anim1", "anim2", "anim3")):
+            ep.timeline = TimelineIndex(
+                [(0, 20, "anim1"), (20, 40, "anim2"), (40, 60, "anim3")],
+                related_map={"default": ["vo_text", "vo_audio", "bgm_cue"]})
 
     def rename_episode(self, body):
         ep_id = body.get("id")
@@ -699,6 +790,8 @@ class Workbench:
             return self.new_project(body)
         if kind == "delete_project":
             return self.delete_project(body)
+        if kind == "advance":
+            return self.advance_step(body)
         if kind == "home_chat":
             return self.home_chat(body)
         if kind == "start_project":
