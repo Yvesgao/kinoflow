@@ -500,8 +500,13 @@ class Workbench:
                                 current=self.current,
                                 current_season=self.current_season(),
                                 title=ep.title),
+                "llm": {"models": self.llm.available_models(),
+                        "current": self.llm.model or "",
+                        "configured": self.llm.is_configured()},
+                "usage": self._usage(),
                 "home": {"messages": self.home_messages,
                          "proposal": self.home.get("proposal"),
+                         "usage": self._usage("home"),
                          "mode": self.mode,
                          "projects": [
                              {"series": self.project_tree["series"],
@@ -592,6 +597,8 @@ class Workbench:
         if ep and ep in self.episodes:
             self.switch_episode(ep)
 
+        if kind == "switch_model":
+            return self.switch_model(body)
         if kind == "home_chat":
             return self.home_chat(body)
         if kind == "start_project":
@@ -721,6 +728,32 @@ class Workbench:
                           out["completion_chars"], out["cost"], True)
         self.log.append("LLM 调用完成 · 费用 ¥%.4f" % out["cost"])
         return out["text"]
+
+    def switch_model(self, body):
+        model_id = (body.get("model") or "").strip()
+        if not model_id:
+            return 400, {"error": "缺少 model 参数"}
+        if not self.llm.is_configured():
+            return 409, {"error": "尚未配置 api_key——先在 profiles/llm.local.json 填 key 才能用云端模型"}
+        ok, err = self.llm.set_model(model_id)
+        if not ok:
+            return 409, {"error": err}
+        self.log.append("LLM 切换模型：%s" % model_id)
+        self._save()
+        return 200, self.state()
+
+    def _usage(self, scope=None):
+        """上下文用量：字符数（≈token 中文口径）与本次会话花费。"""
+        entries = self.ledger.entries
+        if scope == "home":
+            entries = [e for e in entries if e["tool"] == "home_chat"
+                       or e["tool"] == "home_proposal"]
+        elif scope:
+            entries = [e for e in entries if e["tool"].startswith("chat:%s" % scope)]
+        chars = sum(e["prompt_chars"] + e["completion_chars"] for e in entries)
+        cost = sum(e["cost"] for e in entries)
+        calls = len(entries)
+        return {"chars": chars, "cost": round(cost, 4), "calls": calls}
 
     def do_pin(self, body):
         sec = float(body.get("seconds", 0))
