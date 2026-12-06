@@ -40,7 +40,18 @@
   .hmsg{max-width:82%;margin-bottom:16px;font-size:13.5px}
   .hmsg.ai{display:flex;gap:9px}
   .hmsg.ai .ava{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#7c3aed);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px}
-  .hmsg.ai .bubble{background:var(--card);border:1px solid var(--line);border-radius:2px 12px 12px 12px;padding:9px 13px}
+  .hmsg.ai .bubble{background:var(--card);border:1px solid var(--line);border-radius:2px 12px 12px 12px;padding:9px 13px;font-size:13px;line-height:1.65}
+  .think-box{margin:0 0 8px;border:1px dashed var(--violet);border-radius:8px;overflow:hidden}
+  .think-box summary{cursor:pointer;font-size:11px;color:var(--violet);padding:5px 10px;background:var(--violet-bg);user-select:none}
+  .think-body{display:none;padding:8px 11px;font-size:11.5px;color:var(--muted);line-height:1.6;border-top:1px solid var(--line)}
+  .think-box.open .think-body{display:block}
+  .hmsg.ai .bubble h5{margin:8px 0 4px;font-size:13.5px}
+  .hmsg.ai .bubble ul,.hmsg.ai .bubble ol{margin:4px 0 4px 18px;padding:0}
+  .hmsg.ai .bubble li{margin:2px 0}
+  .hmsg.ai .bubble blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--blue);background:var(--blue-bg);color:var(--muted)}
+  .hmsg.ai .bubble code{background:var(--gray-bg);padding:1px 5px;border-radius:4px;font-family:Consolas,monospace;font-size:12px}
+  .hmsg.ai .bubble p{margin:0 0 6px}
+  .hmsg.ai .bubble p:last-child{margin-bottom:0}
   .hmsg.user{display:flex;justify-content:flex-end;gap:9px}
   .hmsg.user .uava{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#059669,#2563eb);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px}
   .hmsg.user .bubble{background:var(--blue-bg);border-radius:12px 2px 12px 12px;padding:9px 13px;color:#1e3a8a}
@@ -425,14 +436,43 @@ async function api(path,body,signal){
   if(!r.ok)throw new Error(data.error||('HTTP '+r.status));
   return data;
 }
+/* 轻量 markdown 渲染（学 Agent 软件做法：标题/加粗/列表/代码/引用） */
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function mdRender(text){
+  let t=esc(text);
+  // 思考块（〔思考〕…）
+  t=t.replace(/〔思考〕([\s\S]*?)(?=\n\n|$)/g,(m,th)=>
+    '<div class="think-box"><summary>🧠 AI 的思考过程（点击展开）</summary>'
+    +'<div class="think-body">'+esc(th).replace(/\n/g,'<br>')+'</div></div>');
+  // 标题
+  t=t.replace(/^## (.+)$/gm,'<h5>$1</h5>');
+  // 引用
+  t=t.replace(/^&gt; (.+)$/gm,'<blockquote>$1</blockquote>');
+  // 列表（- 或 * 开头）
+  t=t.replace(/(?:^|\n)((?:[-*] .+(?:\n|$))+)/g,(m,blk)=>{
+    const items=blk.trim().split(/\n/).map(l=>'<li>'+l.replace(/^[-*] /,'')+'</li>').join('');
+    return '\n<ul>'+items+'</ul>';
+  });
+  // 有序列表
+  t=t.replace(/(?:^|\n)((?:\d+\. .+(?:\n|$))+)/g,(m,blk)=>{
+    const items=blk.trim().split(/\n/).map(l=>'<li>'+l.replace(/^\d+\. /,'')+'</li>').join('');
+    return '\n<ol>'+items+'</ol>';
+  });
+  // 加粗 + 行内代码
+  t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+  t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
+  // 段落
+  t=t.replace(/\n{2,}/g,'</p><p>').replace(/\n/g,'<br>');
+  return '<p>'+t+'</p>';
+}
 /* 打字机：AI 回复逐字显现 */
-function typewrite(el,text,speed){
+function typewrite(el,text,speed,onDone){
   if(!el)return;
   el.textContent='';
   let i=0;
   const timer=setInterval(()=>{
     el.textContent=text.slice(0,++i);
-    if(i>=text.length)clearInterval(timer);
+    if(i>=text.length){clearInterval(timer);if(onDone)onDone();}
   },speed||16);
 }
 async function refresh(){
@@ -484,7 +524,8 @@ function showHome(){
   (S.home.messages||[]).forEach(m=>{
     const e=document.createElement('div');
     e.className='hmsg '+(m.who==='AI'?'ai':'user');
-    e.innerHTML=(m.who==='AI'?'<div class="ava">K</div>':'<div class="uava">我</div>')+'<div class="bubble">'+m.text+'</div>';
+    e.innerHTML=(m.who==='AI'?'<div class="ava">K</div>':'<div class="uava">我</div>')
+      +'<div class="bubble">'+(m.who==='AI'?mdRender(m.text):esc(m.text))+'</div>';
     log.appendChild(e);
   });
   log.scrollTop=log.scrollHeight;
@@ -568,12 +609,23 @@ async function sendHome(){
     S=await api('/api/action',{type:'home_chat',text:t},homeAbort.signal);
     thinking.remove();
     showHome();
-    // AI 最新回复打字机显现
+    // AI 最新回复打字机显现，结束后 markdown 渲染
     const bubbles=document.querySelectorAll('#homeLog .hmsg.ai .bubble');
     const last=bubbles[bubbles.length-1];
     const msgs=S.home.messages||[];
     const lastAi=[...msgs].reverse().find(m=>m.who==='AI');
-    if(last&&lastAi)typewrite(last,lastAi.text,14);
+    if(last&&lastAi){
+      const full=lastAi.text;
+      last.textContent='';
+      let i=0;
+      const timer=setInterval(()=>{
+        last.textContent=full.slice(0,++i);
+        if(i>=full.length){
+          clearInterval(timer);
+          last.innerHTML=mdRender(full);   // 打字结束 → markdown 富文本
+        }
+      },14);
+    }
   }catch(e){
     thinking.remove();
     if(e.name!=='AbortError')alert(e.message);
@@ -678,7 +730,8 @@ function renderChat(){
   const el=document.getElementById('chat');el.innerHTML='';
   (S.threads[selArtifact]||[]).forEach(m=>{
     const e=document.createElement('div');e.className='msg '+(m.who==='AI'?'ai':'user');
-    e.innerHTML='<div class="who">'+m.who+'</div><div class="bubble">'+m.text+'</div>';
+    e.innerHTML='<div class="who">'+m.who+'</div><div class="bubble">'
+      +(m.who==='AI'?mdRender(m.text):esc(m.text))+'</div>';
     if(m.who!=='AI'){
       const av=document.createElement('span');
       av.style.cssText='display:inline-block;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#059669,#2563eb);color:#fff;font-size:9px;text-align:center;line-height:18px;margin-right:5px;vertical-align:-4px';
@@ -876,7 +929,7 @@ async function sendChatWith(k,text){
     const last=bubbles[bubbles.length-1];
     const msgs=(S.threads[k]||[]);
     const lastAi=[...msgs].reverse().find(m=>m.who==='AI');
-    if(last&&lastAi)typewrite(last,lastAi.text,12);
+    if(last&&lastAi)typewrite(last,lastAi.text,12,()=>{last.innerHTML=mdRender(lastAi.text);});
   }catch(e){
     if(e.name!=='AbortError')alert(e.message);
   }finally{
