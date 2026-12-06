@@ -653,6 +653,7 @@ function renderInspector(){
       +'<button onclick="showManager()">管理季与集</button></div></div>';
     h+='<div class="panel"><h4>项目版本规则</h4>'
       +'<div class="hint">主版本跟随融合片（v'+S.project_version.split('.')[0]+'）；小数点 = 融合前六工件次版本等权平均（.'+S.project_version.split('.')[1]+'）</div></div>';
+    el.innerHTML=h;   // ← 关键：project 分支也要写 DOM（之前提前 return 导致永远不更新）
     return;
   }
   h+='<div class="hint" style="margin-bottom:10px">依赖：'+(a.deps.length?a.deps.map(d=>art(d).name).join('、'):'无')
