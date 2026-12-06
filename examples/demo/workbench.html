@@ -222,10 +222,10 @@
         <input id="hcSeries" placeholder="系列名">
         <input id="hcSeason" placeholder="季名">
         <input id="hcTitle" placeholder="首集标题">
-        <button class="primary" onclick="startFromHome()">开始创建视频</button>
+        <button class="primary" id="startBtn" onclick="startFromHome(this)">开始创建视频</button>
       </div>
       <div class="home-input-wrap">
-        <textarea id="homeInput" placeholder="想做什么视频？说说你的选题、目标观众、长度…"></textarea>
+        <textarea id="homeInput" placeholder="想做什么视频？说说你的选题、目标观众、长度…（Enter 发送 · Shift+Enter 换行）" onkeydown="homeEnter(event)"></textarea>
         <button id="homeSend" class="home-send" onclick="sendHome()">↑</button>
       </div>
       <div id="homeExisting" class="home-existing" style="display:none"></div>
@@ -287,7 +287,7 @@
           <div class="chat-log" id="chat"></div>
           <div class="chat-foot">
             <div class="chips" id="chips"></div>
-            <textarea id="chatInput" class="chat-input" placeholder="对当前工件提修改要求，AI 直接改它…"></textarea>
+            <textarea id="chatInput" class="chat-input" placeholder="对当前工件提修改要求，AI 直接改它…（Enter 发送 · Shift+Enter 换行）" onkeydown="chatEnter(event)"></textarea>
             <div class="chat-actions">
               <button class="primary" onclick="sendChat()">发送</button>
               <button onclick="confirmCurrent()">确认工件</button>
@@ -357,7 +357,7 @@
     <textarea id="npTopic" class="ta" style="min-height:60px" placeholder="例如：修仙世界里，为什么有人天生火旺？"></textarea>
     <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px">
       <button onclick="closeNewProject()">取消</button>
-      <button class="primary" onclick="createProject()">AI 调研并建档</button>
+      <button class="primary" id="npBtn" onclick="createProject(this)">AI 调研并建档</button>
     </div>
   </div>
 </div>
@@ -484,22 +484,42 @@ function showApp(){
 function allEps(){const out=[];S.project.seasons.forEach(s=>s.episodes.forEach(e=>out.push(e)));return out;}
 
 /* ---- 首页对话 ---- */
+function homeEnter(e){
+  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendHome();}
+}
 async function sendHome(){
   const el=document.getElementById('homeInput'),t=el.value.trim();if(!t)return;
-  el.value='';
+  const btn=document.getElementById('homeSend');
+  btn.disabled=true;btn.textContent='…';
+  // 缓冲：AI 思考中提示
+  const log=document.getElementById('homeLog');
+  const thinking=document.createElement('div');
+  thinking.className='hmsg ai';
+  thinking.innerHTML='<div class="ava">K</div><div class="bubble" style="color:var(--muted)">AI 正在思考…</div>';
+  log.appendChild(thinking);log.scrollTop=log.scrollHeight;
   try{
     S=await api('/api/action',{type:'home_chat',text:t});
+    thinking.remove();
     showHome();
-  }catch(e){alert(e.message);}
+  }catch(e){
+    thinking.remove();
+    alert(e.message);
+  }finally{
+    btn.disabled=false;btn.textContent='↑';
+  }
 }
-async function startFromHome(){
+async function startFromHome(btn){
+  if(btn){btn.disabled=true;btn.textContent='创建中…';}
   const body={type:'start_project',
     series:document.getElementById('hcSeries').value,
     season:document.getElementById('hcSeason').value,
     title:document.getElementById('hcTitle').value||'第一集',
     topic:''};
-  try{    S=await api('/api/action',body);showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();}
-  catch(e){alert(e.message);}
+  try{
+    S=await api('/api/action',body);
+    showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();renderLLM();renderKeyStatus();
+  }catch(e){alert(e.message);}
+  finally{if(btn){btn.disabled=false;btn.textContent='开始创建视频';}}
 }
 async function pickProject(id){
   try{S=await api('/api/action',{type:'pick_project',episode:id});showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();}
@@ -760,9 +780,20 @@ function selectArtifact(k,v){
   console.log('[KinoFlow] selectArtifact',k,selVersion,'→ 检视器首行:',(document.getElementById('inspector').textContent||'').replace(/\s+/g,' ').trim().slice(0,30));
   try{renderChat();renderChips();renderBoard();renderTree();renderFiles();renderProj();renderGate();renderLLM();renderKeyStatus();}catch(e){console.error('renderAll 部分失败',e);}
 }
+function chatEnter(e){
+  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}
+}
 async function sendChatWith(k,text){
-  try{ await api('/api/action',{type:'chat',artifact:k,text:text}); await refresh(); }
-  catch(e){ alert(e.message); }
+  const log=document.getElementById('chat');
+  const thinking=document.createElement('div');
+  thinking.className='msg ai';
+  thinking.innerHTML='<div class="who">AI</div><div class="bubble" style="color:var(--muted)">AI 正在思考…</div>';
+  log.appendChild(thinking);log.scrollTop=log.scrollHeight;
+  try{
+    await api('/api/action',{type:'chat',artifact:k,text:text});
+    await refresh();
+  }catch(e){ alert(e.message); }
+  finally{ if(thinking.parentNode)thinking.remove(); }
 }
 async function sendChat(){
   const el=document.getElementById('chatInput'),t=el.value.trim();if(!t)return;
@@ -835,7 +866,8 @@ function showNewProject(){
   document.getElementById('newProject').classList.add('show');
 }
 function closeNewProject(){document.getElementById('newProject').classList.remove('show');}
-async function createProject(){
+async function createProject(btn){
+  if(btn){btn.disabled=true;btn.textContent='建档中…';}
   const body={type:'new_project',
     series:document.getElementById('npSeries').value,
     season:document.getElementById('npSeason').value,
@@ -845,8 +877,9 @@ async function createProject(){
     S=await api('/api/action',body);
     closeNewProject();
     S.home.mode='workbench';
-    showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();
+    showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();renderLLM();renderKeyStatus();
   }catch(e){ alert(e.message); }
+  finally{if(btn){btn.disabled=false;btn.textContent='AI 调研并建档';}}
 }
 function addSeasonUI(){
   const name=prompt('新季名称：','第二季');
