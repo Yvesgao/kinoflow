@@ -131,6 +131,8 @@ class Workbench:
         self.ledger = Ledger()
         self.log = []
         self.episodes = {}
+        self.projects = []          # 多项目：[{id, series, seasons, current_episode}]
+        self.current_project = None
         self.project_tree = {"series": "", "seasons": []}
         self.current = None
         self.home_messages = []
@@ -145,7 +147,7 @@ class Workbench:
                 self.log.append("状态文件损坏，从种子重建：%s" % str(e)[:60])
         self._seed()
 
-    # ---- 项目管理：系列 → 季 → 集（季/集可增删改名） ----
+    # ---- 项目管理：项目（系列）→ 季 → 集（多项目可切换） ----
     def _seed(self):
         self.project_tree = {
             "series": "魔道科普",
@@ -167,6 +169,12 @@ class Workbench:
                                   "差异化：从「资源」角度讲境界差异。"),
         }
         self.current = "EP01"
+        self.projects = [{
+            "id": "P01", "series": "魔道科普",
+            "seasons": self.project_tree["seasons"],
+            "current_episode": "EP01",
+        }]
+        self.current_project = "P01"
         self.home_messages = [
             {"who": "AI", "text": "你好。想做什么视频？随便说说你的想法——选题、目标观众、大概多长都行。我会帮你把它理成一个可以开工的项目。",
              "ts": "2026-12-06T09:00:00"},
@@ -259,7 +267,7 @@ class Workbench:
             return 400, {"error": "还没有选题——先在首页聊聊，或直接填写选题想法"}
         self.mode = "workbench"
         self.project_tree = {"series": series, "seasons": []}
-        ep_id = "EP01"
+        ep_id = "EP%02d" % (len(self.episodes) + 1)
         ep = self._build_episode_from_topic(ep_id, title, topic)
         self.episodes[ep_id] = ep
         self.project_tree["seasons"].append(
@@ -267,7 +275,14 @@ class Workbench:
                 {"id": ep_id, "title": title,
                  "stage": "新建 · 选题已录入，待客户确认"}]})
         self.current = ep_id
-        self.log.append("首页确认 → 创建项目：%s › %s › %s" % (series, season, title))
+        pid = "P%02d" % (len(self.projects) + 1)
+        self.projects.append({
+            "id": pid, "series": series,
+            "seasons": self.project_tree["seasons"],
+            "current_episode": ep_id,
+        })
+        self.current_project = pid
+        self.log.append("首页确认 → 创建项目：%s · %s › %s" % (pid, series, title))
         self._save()
         return 200, self.state()
 
@@ -290,6 +305,74 @@ class Workbench:
 
     def go_home(self):
         self.mode = "home"
+        self._save()
+        return 200, self.state()
+
+    def switch_project(self, body):
+        """切换项目：加载该项目树，current 切到它的 current_episode。"""
+        pid = body.get("id")
+        proj = next((p for p in self.projects if p["id"] == pid), None)
+        if proj is None:
+            return 404, {"error": "项目不存在：%s" % pid}
+        self.current_project = pid
+        self.project_tree = {"series": proj["series"],
+                            "seasons": proj["seasons"]}
+        ep = proj.get("current_episode")
+        if ep not in self.episodes:
+            eps = [e["id"] for s in proj["seasons"] for e in s["episodes"]]
+            ep = eps[0] if eps else None
+        self.current = ep
+        self.log.append("切换项目：%s · %s" % (pid, proj["series"]))
+        self._save()
+        return 200, self.state()
+
+    def new_project(self, body):
+        """工作台内新建项目（+新系列）：建 P%02d，切过去。选题想法可选。"""
+        series = (body.get("series") or "新系列").strip()
+        season = (body.get("season") or "第一季").strip()
+        title = (body.get("title") or "未命名集").strip()
+        topic = (body.get("topic") or "").strip()
+        pid = "P%02d" % (len(self.projects) + 1)
+        self.project_tree = {"series": series, "seasons": []}
+        ep_id = "EP%02d" % (len(self.episodes) + 1)
+        if topic:
+            ep = self._build_episode_from_topic(ep_id, title, topic)
+        else:
+            ep = build_episode(ep_id, title,
+                             "（尚未录入选题想法——在导演台与 AI 讨论后录入）")
+            for aid in ("topic", "script", "vo_text"):
+                ep.artifacts[aid].status = DRAFT
+        self.project_tree["seasons"].append(
+            {"name": season, "episodes": [
+                {"id": ep_id, "title": title,
+                 "stage": "新建 · 待录入选题想法"}]})
+        self.episodes[ep_id] = ep
+        self.current = ep_id
+        self.projects.append({
+            "id": pid, "series": series,
+            "seasons": self.project_tree["seasons"],
+            "current_episode": ep_id,
+        })
+        self.current_project = pid
+        self.log.append("新建项目：%s · %s › %s" % (pid, series, title))
+        self._save()
+        return 200, self.state()
+
+    def delete_project(self, body):
+        pid = body.get("id")
+        proj = next((p for p in self.projects if p["id"] == pid), None)
+        if proj is None:
+            return 404, {"error": "项目不存在"}
+        if len(self.projects) <= 1:
+            return 409, {"error": "至少保留一个项目"}
+        for s in proj["seasons"]:
+            for e in s["episodes"]:
+                self.episodes.pop(e["id"], None)
+        self.projects = [p for p in self.projects if p["id"] != pid]
+        if self.current_project == pid:
+            self.current_project = self.projects[0]["id"]
+            self.switch_project({"id": self.current_project})
+        self.log.append("已删除项目：%s" % pid)
         self._save()
         return 200, self.state()
 
@@ -423,27 +506,6 @@ class Workbench:
                     return s["name"]
         return self.project_tree["seasons"][0]["name"] if self.project_tree["seasons"] else ""
 
-    def new_project(self, body):
-        """新建系列 → 季 → 首集。客户输入选题想法，AI 调研后建集。"""
-        series = (body.get("series") or "新系列").strip()
-        season = (body.get("season") or "第一季").strip()
-        topic = (body.get("topic") or "").strip()
-        title = (body.get("title") or "未命名集").strip()
-        if not topic:
-            return 400, {"error": "选题想法不能为空——先从一句话想法开始"}
-        research = self._research(topic)
-        ep_id = "EP%02d" % (len(self.episodes) + 1)
-        ep = self._build_episode_from_topic(ep_id, title, topic)
-        self.episodes[ep_id] = ep
-        self.project_tree = {"series": series, "seasons": [
-            {"name": season, "episodes": [
-                {"id": ep_id, "title": title,
-                 "stage": "新建 · 选题已录入，待客户确认"}]}]}
-        self.current = ep_id
-        self.log.append("新建项目：%s › %s › %s（选题已录入）" % (series, season, title))
-        self._save()
-        return 200, self.state()
-
     def _research(self, topic):
         """AI 调研：接了 LLM 就用 LLM，否则给结构化建议（不编造结论）。"""
         try:
@@ -500,6 +562,12 @@ class Workbench:
                                 current=self.current,
                                 current_season=self.current_season(),
                                 title=ep.title),
+                "projects": [
+                    {"id": p["id"], "series": p["series"],
+                     "episode_count": sum(len(s["episodes"])
+                                        for s in p["seasons"]),
+                     "current": (p["id"] == self.current_project)}
+                    for p in self.projects],
                 "llm": {"models": self.llm.available_models(),
                         "current": self.llm.model or "",
                         "configured": self.llm.is_configured(),
@@ -511,14 +579,10 @@ class Workbench:
                          "usage": self._usage("home"),
                          "mode": self.mode,
                          "projects": [
-                             {"series": self.project_tree["series"],
-                              "seasons": [
-                                  {"name": s["name"],
-                                   "episodes": [
-                                       {"id": e["id"], "title": e["title"]}
-                                       for e in s["episodes"]]}
-                                  for s in self.project_tree["seasons"]]}
-                         ]}}
+                             {"id": p["id"], "series": p["series"],
+                              "episode_count": sum(len(s["episodes"])
+                                                  for s in p["seasons"])}
+                             for p in self.projects]}}
 
     def project_version(self):
         merged = self.episode.artifacts.get("merged")
@@ -556,8 +620,17 @@ class Workbench:
 
     def _save(self):
         os.makedirs(WORK, exist_ok=True)
+        # 当前项目树同步回 projects（所有改动经 project_tree 统一捕获）
+        proj = next((p for p in self.projects
+                     if p["id"] == self.current_project), None)
+        if proj is not None:
+            proj["series"] = self.project_tree["series"]
+            proj["seasons"] = self.project_tree["seasons"]
+            proj["current_episode"] = self.current
         data = {
             "current": self.current,
+            "current_project": self.current_project,
+            "projects": self.projects,
             "mode": self.mode,
             "home_messages": self.home_messages,
             "home": self.home,
@@ -578,7 +651,24 @@ class Workbench:
                   "seasons": [{"name": pt.get("season", "第一季"),
                               "episodes": pt.get("episodes", [])}]}
             data["project_tree"] = pt
-        self.project_tree = pt
+        # 结构迁移：旧版单 project_tree → projects 列表
+        if "projects" not in data and "project_tree" in data:
+            pt = data["project_tree"]
+            data["projects"] = [{
+                "id": "P01", "series": pt.get("series", ""),
+                "seasons": pt.get("seasons", []),
+                "current_episode": data.get("current"),
+            }]
+            data["current_project"] = "P01"
+        self.projects = data.get("projects", [])
+        self.current_project = data.get("current_project")
+        if self.current_project not in [p["id"] for p in self.projects]:
+            self.current_project = self.projects[0]["id"] if self.projects else None
+        proj = next((p for p in self.projects
+                     if p["id"] == self.current_project), None)
+        self.project_tree = {"series": proj["series"],
+                            "seasons": proj["seasons"]} if proj else {
+            "series": "", "seasons": []}
         self.current = data["current"]
         self.mode = data.get("mode", "workbench")
         self.home_messages = data.get("home_messages", [])
@@ -603,6 +693,12 @@ class Workbench:
             return self.save_settings(body)
         if kind == "switch_model":
             return self.switch_model(body)
+        if kind == "switch_project":
+            return self.switch_project(body)
+        if kind == "new_project":
+            return self.new_project(body)
+        if kind == "delete_project":
+            return self.delete_project(body)
         if kind == "home_chat":
             return self.home_chat(body)
         if kind == "start_project":
