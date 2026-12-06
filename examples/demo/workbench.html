@@ -553,6 +553,12 @@ function showApp(){
   document.getElementById('appView').style.display='flex';
 }
 function allEps(){const out=[];S.project.seasons.forEach(s=>s.episodes.forEach(e=>out.push(e)));return out;}
+/* 集在当前项目内的序号（新项目第一集永远是第 01 集） */
+function epIndex(epId){
+  let n=0;
+  S.project.seasons.forEach(s=>s.episodes.forEach((e,i)=>{if(e.id===epId)n=i+1;}));
+  return n;
+}
 
 /* 首页建议气泡：AI 拟的选题建议 + 视频制作相关鼓励语轮播 */
 const SUGGEST=[
@@ -709,7 +715,7 @@ function renderTree(){
       if(open)s.episodes.forEach(e=>{
         const ep=document.createElement('div');
         ep.className='t-ep'+(e.id===p.current?' on':'');
-        ep.innerHTML='<span class="dot"></span>第'+e.id.slice(2)+'集·'+e.title;
+        ep.innerHTML='<span class="dot"></span>第'+String(epIndex(e.id)).padStart(2,'0')+'集·'+e.title;
         ep.title=e.stage||'';
         ep.setAttribute('onclick','switchEpisode(\''+e.id+'\')');
         el.appendChild(ep);
@@ -1121,7 +1127,7 @@ function renderManager(){
     let h='<h4>📂 '+s.name+' <button onclick="renameSeasonUI(\''+s.name.replace(/'/g,"\\'")+'\')">改名</button></h4>';
     if(!s.episodes.length)h+='<div class="hint" style="padding:4px 8px">（空季）</div>';
     s.episodes.forEach(e=>{
-      h+='<div class="mgr-ep"><span class="t">第'+e.id.slice(2)+'集 · '+e.title+'</span>'
+      h+='<div class="mgr-ep"><span class="t">第'+String(epIndex(e.id)).padStart(2,'0')+'集 · '+e.title+'</span>'
         +'<button onclick="renameEpisodeUI(\''+e.id+'\')">改名</button>'
         +'<button onclick="deleteEpisodeUI(\''+e.id+'\')">删除</button></div>';
     });
