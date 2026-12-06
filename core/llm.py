@@ -100,40 +100,65 @@ class LLMAdapter:
         return bool(self.base_url and self.api_key and self.model)
 
     def chat(self, messages, temperature=0.7, max_tokens=800):
-        """OpenAI 兼容 /chat/completions。返回 {text, prompt_chars,
-        completion_chars, cost}；失败抛 LLMConfigError / LLMCallError。"""
+        """OpenAI 兼容 /chat/completions。返回 {text, thinking, prompt_chars,
+        completion_chars, cost}；失败抛 LLMConfigError / LLMCallError。
+
+        实测天翼模型会间歇返回空 content——自动重试最多 3 次；
+        思考型模型（xing 系）的 reasoning_content 单独提取返回。
+        """
         if not self.is_configured():
             raise LLMConfigError(
                 "未配置云端大模型：请在 profiles/llm.local.json 填 "
                 "base_url / api_key / model（该文件已被 gitignore）")
         url = self.base_url.rstrip("/") + "/chat/completions"
+        is_xing = self.model.startswith("xing") or self.model.startswith("tele")
         body = json.dumps({
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens,
+            "max_completion_tokens" if is_xing else "max_tokens": max_tokens,
         }).encode("utf-8")
-        req = urllib.request.Request(url, data=body, method="POST")
-        req.add_header("Content-Type", "application/json")
-        req.add_header("Authorization", "Bearer " + self.api_key)
-        try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            raise LLMCallError("HTTP %d：%s" % (
-                e.code, e.read().decode("utf-8", "replace")[:200]))
-        except urllib.error.URLError as e:
-            raise LLMCallError("网络失败：%s" % e.reason)
 
-        try:
-            text = data["choices"][0]["message"]["content"].strip()
-        except (KeyError, IndexError):
-            raise LLMCallError("响应格式异常：%s" % str(data)[:200])
+        text = ""
+        thinking = ""
+        data = None
+        last_err = None
+        for attempt in range(3):
+            req = urllib.request.Request(url, data=body, method="POST")
+            req.add_header("Content-Type", "application/json")
+            req.add_header("Authorization", "Bearer " + self.api_key)
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                msg = data["choices"][0]["message"]
+                text = (msg.get("content") or "").strip()
+                thinking = ((msg.get("reasoning_content") or
+                             msg.get("reasoning") or "")).strip()
+                if text:
+                    break  # 有正文即成功
+                last_err = "返回空 content"
+            except urllib.error.HTTPError as e:
+                last_err = "HTTP %d：%s" % (
+                    e.code, e.read().decode("utf-8", "replace")[:200])
+                if e.code in (429, 500, 502, 503):
+                    import time
+                    time.sleep(1.5 * (attempt + 1))  # 限流/服务端错误退避
+                    continue
+                raise LLMCallError(last_err)
+            except urllib.error.URLError as e:
+                raise LLMCallError("网络失败：%s" % e.reason)
+            except (KeyError, IndexError):
+                raise LLMCallError("响应格式异常：%s" % str(data)[:200])
+            import time
+            time.sleep(1.2 * (attempt + 1))
+        if not text:
+            raise LLMCallError("三次调用均无正文（%s）" % last_err)
 
         prompt_chars = sum(len(m.get("content", "")) for m in messages)
         cost = round(prompt_chars / 1000.0 * 0.3 +  # 粗估输入
                      len(text) / 1000.0 * self.price_per_1k, 4)
-        return {"text": text, "prompt_chars": prompt_chars,
+        return {"text": text, "thinking": thinking,
+                "prompt_chars": prompt_chars,
                 "completion_chars": len(text), "cost": cost}
 
 
