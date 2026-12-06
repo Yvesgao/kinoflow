@@ -21,6 +21,12 @@ class LLMConfigError(Exception):
 
 # 常见 OpenAI 兼容模型（用户可自行扩展，key 填本地配置）
 KNOWN_MODELS = [
+    {"id": "xing4.1-preview", "vendor": "天翼 · 星辰语义",
+     "base_url": "https://api-maas.teleai.com.cn/v1", "price": 0.5},
+    {"id": "telechat3-438b-a24b", "vendor": "天翼 · 星辰语义",
+     "base_url": "https://api-maas.teleai.com.cn/v1", "price": 0.5},
+    {"id": "xing4.0-29b-intent", "vendor": "天翼 · 星辰语义",
+     "base_url": "https://api-maas.teleai.com.cn/v1", "price": 0.5},
     {"id": "deepseek-chat", "vendor": "DeepSeek",
      "base_url": "https://api.deepseek.com/v1", "price": 0.5},
     {"id": "qwen-plus", "vendor": "通义千问",
