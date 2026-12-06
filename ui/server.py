@@ -217,22 +217,36 @@ class Workbench:
         # （AI 都引导了按钮就该出现，不能让用户问第二次）。
         user_msgs = [m for m in self.home_messages
                      if m["who"] == "客户"]
+        if "proposals" not in self.home:
+            self.home["proposals"] = []
         explicit = any(k in m["text"] for m in user_msgs[-3:]
                       for k in ("开始创建", "创建视频", "想好了",
                                 "可以开始", "就这个", "开工"))
-        if "proposal" not in self.home and (
-                explicit or len(user_msgs) >= 2
-                or "开始创建视频" in reply):
-            self.home["proposal"] = self._propose_structure(
+        last_from = self.home.get("last_proposed_from", "")
+        # 触发拟结构：①明确要创建 ②AI 回复已引导 ③聊两句；
+        # 想法变了（最新提问 ≠ 上次拟结构的来源）→ 追加新候选
+        idea_changed = bool(user_msgs) and user_msgs[-1]["text"] != last_from
+        if (explicit or "开始创建视频" in reply
+                or (len(user_msgs) >= 2 and idea_changed)):
+            prop = self._propose_structure(
                 user_msgs[-1]["text"], user_msgs[0]["text"])
-            self.home_messages.append({
-                "who": "AI",
-                "text": "我按刚才的对话拟了个项目结构，你看行不行——"
-                        "系列「%s」· %s · 首集「%s」。直接改或点「开始创建视频」。"
-                % (self.home["proposal"]["series"],
-                   self.home["proposal"]["season"],
-                   self.home["proposal"]["title"]),
-                "ts": _now()})
+            if not any(p["series"] == prop["series"]
+                       for p in self.home["proposals"]):
+                self.home["proposals"].append(prop)
+                self.home["last_proposed_from"] = user_msgs[-1]["text"]
+                self.home_messages.append({
+                    "who": "AI",
+                    "text": "又拟了一个新候选——系列「%s」· %s · 首集「%s」。"
+                            "想法变了就继续聊追加候选，最后你挑一个创建。"
+                    % (prop["series"], prop["season"], prop["title"]),
+                    "ts": _now()})
+            elif explicit or "开始创建视频" in reply:
+                # 想法没变但用户催了 → 提示去候选区选
+                self.home_messages.append({
+                    "who": "AI",
+                    "text": "候选都在创建区里，挑一个点「创建这个视频」——"
+                            "或者继续聊，我随你的新想法追加候选。",
+                    "ts": _now()})
         self._save()
         return 200, self.state()
 
@@ -673,7 +687,7 @@ class Workbench:
                         "base_url": self.llm.base_url},
                 "usage": self._usage(),
                 "home": {"messages": self.home_messages,
-                         "proposal": self.home.get("proposal"),
+                         "proposals": self.home.get("proposals", []),
                          "usage": self._usage("home"),
                          "mode": self.mode,
                          "projects": [
