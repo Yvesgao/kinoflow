@@ -152,7 +152,7 @@ class Workbench:
         # 从零种子：一集空骨架（项目名/选题/脚本），其余逐步生成
         self.episodes = {
             "EP01": self._build_episode_empty(
-                "EP01", "第 01 集 · 未命名选题"),
+                "EP01", "第 01 集 · 未命名选题", "我的视频项目"),
         }
         self.episodes["EP01"].artifacts["topic"].content = (
             "选题想法：（空——在首页或导演台告诉我想做什么，"
@@ -276,7 +276,7 @@ class Workbench:
         self.mode = "workbench"
         self.project_tree = {"series": series, "seasons": []}
         ep_id = "EP%02d" % (len(self.episodes) + 1)
-        ep = self._build_episode_from_topic(ep_id, title, topic)
+        ep = self._build_episode_from_topic(ep_id, title, topic, series)
         self.episodes[ep_id] = ep
         self.project_tree["seasons"].append(
             {"name": season, "episodes": [
@@ -344,9 +344,10 @@ class Workbench:
         self.project_tree = {"series": series, "seasons": []}
         ep_id = "EP%02d" % (len(self.episodes) + 1)
         if topic:
-            ep = self._build_episode_from_topic(ep_id, title, topic)
+            ep = self._build_episode_from_topic(ep_id, title, topic, series)
         else:
-            ep = self._build_episode_empty(ep_id, title)
+            ep = self._build_episode_empty(ep_id, title,
+                                         self.project_tree["series"])
         self.project_tree["seasons"].append(
             {"name": season, "episodes": [
                 {"id": ep_id, "title": title,
@@ -415,9 +416,10 @@ class Workbench:
             return 404, {"error": "季不存在：%s" % season_name}
         ep_id = "EP%02d" % (len(self.episodes) + 1)
         if topic:
-            ep = self._build_episode_from_topic(ep_id, title, topic)
+            ep = self._build_episode_from_topic(ep_id, title, topic, series)
         else:
-            ep = self._build_episode_empty(ep_id, title)
+            ep = self._build_episode_empty(ep_id, title,
+                                         self.project_tree["series"])
         season["episodes"].append({"id": ep_id, "title": title,
                                    "stage": "新建 · 待录入选题想法"})
         self.episodes[ep_id] = ep
@@ -426,20 +428,19 @@ class Workbench:
         self._save()
         return 200, self.state()
 
-    def _build_episode_from_topic(self, ep_id, title, topic):
-        """从零建档：只建 项目名 / 选题 / 脚本（AI 草稿待审），
-        其余工件（口播稿/配音/动画/配乐/融合…）由 advance 逐步生成。"""
+    def _build_episode_from_topic(self, ep_id, title, topic, series=""):
+        """从零建档：只建 项目名称（填系列名）+ 选题（AI 调研）。
+        脚本及以后全部等选题确认后逐步生成。版本一律 v1。"""
         research = self._research(topic)  # 只调一次
         ep = Episode(ep_id, title)
         for aid, name, kind, deps, ver, content in SEED:
-            if aid not in ("project", "topic", "script"):
-                continue  # 其余留到逐步生成
-            if aid == "topic":
+            if aid not in ("project", "topic"):
+                continue  # 脚本及以后：选题确认后再生效
+            if aid == "project":
+                content = series or "未命名系列"
+            elif aid == "topic":
                 content = topic + "\n" + research
-            elif aid == "script":
-                content = ("开场：%s\n（AI 草稿 · 待你审核——改完点确认，"
-                           "再生成口播稿）" % topic[:40])
-            art = Artifact(aid, name, kind, deps, content, ver)
+            art = Artifact(aid, name, kind, deps, content, "v1")
             art.status = DRAFT
             art.history = []
             ep.add_artifact(art)
@@ -452,15 +453,17 @@ class Workbench:
         ep.thread("topic").say("AI", research)
         return ep
 
-    def _build_episode_empty(self, ep_id, title):
-        """空集建档（无选题）：同样只建骨架，选题待录入。"""
+    def _build_episode_empty(self, ep_id, title, series=""):
+        """空集建档（无选题）：只建项目名 + 选题占位。"""
         ep = Episode(ep_id, title)
         for aid, name, kind, deps, ver, content in SEED:
-            if aid not in ("project", "topic", "script"):
+            if aid not in ("project", "topic"):
                 continue
-            if aid == "topic":
-                content = "（尚未录入选题想法——在导演台与 AI 讨论后录入）"
-            art = Artifact(aid, name, kind, deps, content, ver)
+            if aid == "project":
+                content = series or "未命名系列"
+            elif aid == "topic":
+                content = "（尚未录入选题想法——在首页或导演台告诉我想做什么，AI 调研后填入）"
+            art = Artifact(aid, name, kind, deps, content, "v1")
             art.status = DRAFT
             art.history = []
             ep.add_artifact(art)
