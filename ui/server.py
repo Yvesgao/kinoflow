@@ -213,14 +213,16 @@ class Workbench:
         self.home_messages.append({"who": "AI", "text": reply,
                                    "ts": _now()})
         # 出现确认条的时机：①用户明确说"想好了/开始创建" → 立即拟结构；
-        # ②聊过两句后 AI 主动拟（用户没明说但创意已聊开）。
+        # ②聊过两句后 AI 主动拟；③AI 回复里已引导"点开始创建视频" → 立即拟
+        # （AI 都引导了按钮就该出现，不能让用户问第二次）。
         user_msgs = [m for m in self.home_messages
                      if m["who"] == "客户"]
         explicit = any(k in m["text"] for m in user_msgs[-3:]
                       for k in ("开始创建", "创建视频", "想好了",
                                 "可以开始", "就这个", "开工"))
         if "proposal" not in self.home and (
-                explicit or len(user_msgs) >= 2):
+                explicit or len(user_msgs) >= 2
+                or "开始创建视频" in reply):
             self.home["proposal"] = self._propose_structure(
                 user_msgs[-1]["text"], user_msgs[0]["text"])
             self.home_messages.append({
