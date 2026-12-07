@@ -760,10 +760,14 @@ async function startFromHome(idx,btn){
   if(!p){alert('请先选一个候选');return;}
   const body={type:'start_project',
     series:p.series,season:p.season,title:p.title,topic:''};
-  busyStart(btn,'创建中…','AI 正在调研你的选题想法并建档…');
+  busyStart(btn,'创建中…','正在建档…');
   try{
     S=await api('/api/action',body);
     busyStop(btn,'创建这个视频');
+    // 自动选中项目名称工件
+    selArtifact='project';
+    const proj=art('project');
+    selVersion=proj?(proj.versions||[])[0]?proj.versions[0].version:null:null;
     showApp();renderBoard();renderTree();renderFiles();renderChat();renderChips();renderInspector();renderProj();renderGate();renderLLM();renderKeyStatus();
   }catch(e){busyStop(btn,'创建这个视频');alert(e.message);}
 }
@@ -938,7 +942,7 @@ function renderInspector(){
   h+='<div class="verline">版本 <b>'+v.version+'</b> · '+v.ts.slice(0,16)+' · 项目版本 <b>'+S.project_version+'</b></div>';
   if(k==='project'){
     h+='<div class="panel"><h4>项目名称</h4>'
-      +'<textarea class="ta" id="txtArea">'+(a.content||'')+'</textarea>'
+      +'<textarea class="ta" id="txtArea">'+(v.content||'')+'</textarea>'
       +'<div class="btnrow"><button class="primary" onclick="saveText(\'project\')">保存项目名</button>'
       +'<button onclick="showManager()">管理季与集</button></div></div>';
     h+='<div class="panel"><h4>项目版本规则</h4>'
