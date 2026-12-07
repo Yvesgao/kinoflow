@@ -697,24 +697,24 @@ async function sendHome(){
   try{
     S=await api('/api/action',{type:'home_chat',text:t},homeAbort.signal);
     clearInterval(thinkTimer);
-    thinking.remove();
-    showHome();
-    // AI 最新回复打字机显现，结束后 markdown 渲染
-    const bubbles=document.querySelectorAll('#homeLog .hmsg.ai .bubble');
-    const last=bubbles[bubbles.length-1];
+    // 直接在 thinking 气泡上做打字机（不 showHome 重建，避免覆盖）
     const msgs=S.home.messages||[];
     const lastAi=[...msgs].reverse().find(m=>m.who==='AI');
-    if(last&&lastAi){
+    if(lastAi){
       const full=lastAi.text;
-      last.textContent='';
+      thinking.querySelector('.bubble').innerHTML='';
       let i=0;
       const timer=setInterval(()=>{
-        last.textContent=full.slice(0,++i);
+        thinking.querySelector('.bubble').textContent=full.slice(0,++i);
         if(i>=full.length){
           clearInterval(timer);
-          last.innerHTML=mdRender(full);   // 打字结束 → markdown 富文本
+          thinking.querySelector('.bubble').innerHTML=mdRender(full);
+          showHome();   // 打字完成 → 重建（此时 AI 回复已在 messages 里）
         }
-      },14);
+      },18);
+    }else{
+      thinking.remove();
+      showHome();
     }
   }catch(e){
     thinking.remove();
