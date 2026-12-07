@@ -707,13 +707,18 @@ async function sendHome(){
     +'<div class="think-body" style="display:none;font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)"></div>'
     +'</div>';
   log.appendChild(thinking);log.scrollTop=log.scrollHeight;
-  // 多阶段状态动画
+  // 多阶段状态动画（每阶段至少 3 秒，让用户看清每个状态）
   const thinkLabels=['思考中…','等待模型响应…','深度思考中…','整理回复…'];
-  let thinkSec=0,thinkIdx=0;
+  let thinkSec=0,thinkIdx=0,thinkHold=0;
   const thinkTimer=setInterval(()=>{
     thinkSec++;
     const el=thinking.querySelector('.think-timer');if(el)el.textContent=thinkSec+'s';
-    if(thinkSec>=2&&thinkIdx<thinkLabels.length-1){thinkIdx++;const l=thinking.querySelector('.think-label');if(l)l.textContent=thinkLabels[thinkIdx];}
+    // 每阶段至少 3 秒才切下一阶段
+    if(thinkSec>=3&&thinkIdx<thinkLabels.length-1&&thinkSec>=thinkHold+3){
+      thinkIdx++;
+      thinkHold=thinkSec;
+      const l=thinking.querySelector('.think-label');if(l)l.textContent=thinkLabels[thinkIdx];
+    }
   },1000);
   try{
     S=await api('/api/action',{type:'home_chat',text:t},homeAbort.signal);
