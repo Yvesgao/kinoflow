@@ -59,6 +59,11 @@
   .think-body{display:none;padding:8px 11px;font-size:11.5px;color:var(--muted);line-height:1.6;border-top:1px solid var(--line)}
   .think-box.open .think-body{display:block}
   .hmsg.ai .bubble h5{margin:8px 0 4px;font-size:13.5px}
+  .think-status{display:flex;align-items:center;gap:6px}
+  .think-dot{width:7px;height:7px;border-radius:50%;background:var(--violet);animation:thinkPulse 1s infinite}
+  @keyframes thinkPulse{0%,100%{opacity:.3}50%{opacity:1}}
+  .think-label{font-size:12px}
+  .think-timer{font-size:11px;color:var(--muted);margin-left:auto}
   .hmsg.ai .bubble ul,.hmsg.ai .bubble ol{margin:4px 0 4px 18px;padding:0}
   .hmsg.ai .bubble li{margin:2px 0}
   .hmsg.ai .bubble blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--blue);background:var(--blue-bg);color:var(--muted)}
@@ -564,7 +569,9 @@ function showHome(){
     const e=document.createElement('div');
     e.className='hmsg '+(m.who==='AI'?'ai':'user');
     e.innerHTML=(m.who==='AI'?'<div class="ava">K</div>':'')
-      +'<div class="bubble">'+(m.who==='AI'?mdRender(m.text):esc(m.text))+'</div>'
+      +'<div class="bubble">'
+      +(m.who==='AI'?(m.thinking?'<div style="font-size:11.5px;color:var(--muted);line-height:1.6;margin-bottom:6px;padding:6px 8px;border-radius:6px;background:var(--violet-bg);border:1px dashed var(--violet)"><b style="color:var(--violet)">🧠 深度思考：</b><br>'+esc(m.thinking).replace(/\n/g,'<br>')+'</div>':'')+mdRender(m.text):esc(m.text))
+      +'</div>'
       +(m.who==='AI'?'':'<div class="uava">我</div>');
     log.appendChild(e);
   });
@@ -687,29 +694,70 @@ async function sendHome(){
   log.appendChild(mine);
   // 滚动定位到这条消息（确保在视口内）
   setTimeout(()=>{log.scrollTop=log.scrollHeight;},30);
-  // 然后 AI 思考气泡跟在用户消息下面（带活计时器）
+  // 然后 AI 思考气泡（多阶段状态 + 思考内容展示）
   const thinking=document.createElement('div');
   thinking.className='hmsg ai';
-  thinking.innerHTML='<div class="ava">K</div><div class="bubble" style="color:var(--muted)">AI 正在思考… <span class="think-timer">0s</span></div>';
+  thinking.innerHTML='<div class="ava">K</div>'
+    +'<div class="bubble" style="color:var(--muted)">'
+    +'<div class="think-status">'
+    +'<span class="think-dot"></span>'
+    +'<span class="think-label">思考中…</span>'
+    +'<span class="think-timer">0s</span>'
+    +'</div>'
+    +'<div class="think-body" style="display:none;font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)"></div>'
+    +'</div>';
   log.appendChild(thinking);log.scrollTop=log.scrollHeight;
-  let thinkSec=0;
-  const thinkTimer=setInterval(()=>{thinkSec++;const el=thinking.querySelector('.think-timer');if(el)el.textContent=thinkSec+'s';},1000);
+  // 多阶段状态动画
+  const thinkLabels=['思考中…','等待模型响应…','深度思考中…','整理回复…'];
+  let thinkSec=0,thinkIdx=0;
+  const thinkTimer=setInterval(()=>{
+    thinkSec++;
+    const el=thinking.querySelector('.think-timer');if(el)el.textContent=thinkSec+'s';
+    if(thinkSec>=2&&thinkIdx<thinkLabels.length-1){thinkIdx++;const l=thinking.querySelector('.think-label');if(l)l.textContent=thinkLabels[thinkIdx];}
+  },1000);
   try{
     S=await api('/api/action',{type:'home_chat',text:t},homeAbort.signal);
     clearInterval(thinkTimer);
-    // 直接在 thinking 气泡上做打字机（不 showHome 重建，避免覆盖）
+    // 在 thinking 气泡上做打字机（不 showHome 重建）
     const msgs=S.home.messages||[];
-    const lastAi=[...msgs].reverse().find(m=>m.who==='AI');
+    // 找最后一条 AI 消息（优先有 thinking 的 = LLM 回复）
+    const lastAi=[...msgs].reverse().find(m=>m.who==='AI'&&m.thinking)||[...msgs].reverse().find(m=>m.who==='AI');
     if(lastAi){
       const full=lastAi.text;
-      thinking.querySelector('.bubble').innerHTML='';
+      const bubble=thinking.querySelector('.bubble');
+      // 先建思考块（如果有）
+      let thinkBlock=null;
+      if(lastAi.thinking){
+        thinkBlock=document.createElement('div');
+        thinkBlock.style.cssText='font-size:11.5px;color:var(--muted);line-height:1.6;margin-bottom:6px;padding:6px 8px;border-radius:6px;background:var(--violet-bg);border:1px dashed var(--violet)';
+        thinkBlock.innerHTML='<b style="color:var(--violet)">🧠 深度思考：</b><br>'+esc(lastAi.thinking).replace(/\n/g,'<br>');
+        bubble.appendChild(thinkBlock);
+      }
+      // 正文打字机
+      const span=document.createElement('span');
+      bubble.appendChild(span);
       let i=0;
       const timer=setInterval(()=>{
-        thinking.querySelector('.bubble').textContent=full.slice(0,++i);
+        span.textContent=full.slice(0,++i);
         if(i>=full.length){
           clearInterval(timer);
-          thinking.querySelector('.bubble').innerHTML=mdRender(full);
-          showHome();   // 打字完成 → 重建（此时 AI 回复已在 messages 里）
+          span.innerHTML=mdRender(full);
+          // 不 showHome 重建——只更新左侧列表和候选区
+          renderConvList();
+          renderLLM();renderKeyStatus();
+          const cur2=(S.home.conversations||[]).find(c=>c.id===S.home.active_id);
+          if(cur2)document.getElementById('convTitle').textContent=cur2.title||'新对话';
+          const props=S.home.proposals||[];
+          const talked=(S.home.messages||[]).some(m=>m.who==='客户');
+          document.getElementById('homeConfirm').classList.toggle('show',talked&&props.length>0);
+          const list=document.getElementById('hcList');list.innerHTML='';
+          props.forEach((p,idx)=>{
+            const d=document.createElement('div');d.className='hc-item';
+            d.innerHTML='<span class="t"><b>'+esc(p.series)+'</b><span>'+esc(p.season)+' · 首集「'+esc(p.title)+'」</span></span>'
+              +'<button class="delc" onclick="deleteCandidate('+idx+')" title="删掉这个候选">✕</button>'
+              +'<button onclick="startFromHome('+idx+',this)">创建这个视频</button>';
+            list.appendChild(d);
+          });
         }
       },18);
     }else{
