@@ -68,8 +68,8 @@
   .hmsg.user{display:flex;justify-content:flex-end;gap:9px}
   .hmsg.user .uava{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#059669,#2563eb);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px}
   .hmsg.user .bubble{background:var(--blue-bg);border-radius:12px 2px 12px 12px;padding:9px 13px;color:#1e3a8a}
-  @keyframes userFlash{0%{background:rgba(37,99,235,.22)}100%{background:transparent}}
-  .hmsg.user.flash{animation:userFlash 1.6s ease-out 2}
+  @keyframes userFlash{0%{background:rgba(37,99,235,.28)}100%{background:var(--blue-bg)}}
+  .hmsg.user .bubble.flash{animation:userFlash 1.4s ease-out 2}
   .home-composer{border-top:1px solid var(--line);padding:12px 0;background:linear-gradient(180deg,transparent,var(--bg) 30%)}
   .home-input-wrap{display:flex;gap:8px;align-items:flex-end;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 14px;background:var(--card)}
   .home-input-wrap textarea{flex:1;border:none;resize:none;height:44px;padding:6px 2px;font-size:13.5px;background:transparent}
@@ -682,22 +682,21 @@ async function sendHome(){
   const log=document.getElementById('homeLog');
   // 用户的消息先上对话列表
   const mine=document.createElement('div');
-  mine.className='hmsg user flash';
-  mine.innerHTML='<div class="bubble">'+esc(t)+'</div><div class="uava">我</div>';
+  mine.className='hmsg user';
+  mine.innerHTML='<div class="bubble flash">'+esc(t)+'</div><div class="uava">我</div>';
   log.appendChild(mine);
-  // 滚动定位到这条消息 + 闪烁体现"文字上去了"
-  setTimeout(()=>{
-    mine.scrollIntoView({behavior:'smooth',block:'nearest'});
-    const bar=document.querySelector('.home-chat');
-    if(bar)bar.scrollTop=bar.scrollHeight;
-  },30);
-  // 然后 AI 思考气泡跟在用户消息下面
+  // 滚动定位到这条消息（确保在视口内）
+  setTimeout(()=>{log.scrollTop=log.scrollHeight;},30);
+  // 然后 AI 思考气泡跟在用户消息下面（带活计时器）
   const thinking=document.createElement('div');
   thinking.className='hmsg ai';
-  thinking.innerHTML='<div class="ava">K</div><div class="bubble" style="color:var(--muted)">AI 正在思考…</div>';
+  thinking.innerHTML='<div class="ava">K</div><div class="bubble" style="color:var(--muted)">AI 正在思考… <span class="think-timer">0s</span></div>';
   log.appendChild(thinking);log.scrollTop=log.scrollHeight;
+  let thinkSec=0;
+  const thinkTimer=setInterval(()=>{thinkSec++;const el=thinking.querySelector('.think-timer');if(el)el.textContent=thinkSec+'s';},1000);
   try{
     S=await api('/api/action',{type:'home_chat',text:t},homeAbort.signal);
+    clearInterval(thinkTimer);
     thinking.remove();
     showHome();
     // AI 最新回复打字机显现，结束后 markdown 渲染
@@ -1037,16 +1036,19 @@ async function sendChatWith(k,text){
   mine.innerHTML='<div class="who"><span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#059669,#2563eb);color:#fff;font-size:9px;text-align:center;line-height:18px;margin-right:5px;vertical-align:-4px">我</span>客户</div>'
     +'<div class="bubble">'+esc(text)+'</div>';
   log.appendChild(mine);
-  setTimeout(()=>{mine.scrollIntoView({behavior:'smooth',block:'nearest'});},30);
+  setTimeout(()=>{log.scrollTop=log.scrollHeight;},30);
   const thinking=document.createElement('div');
   thinking.className='msg ai';
-  thinking.innerHTML='<div class="who">AI</div><div class="bubble" style="color:var(--muted)">AI 正在思考…</div>';
+  thinking.innerHTML='<div class="who">AI</div><div class="bubble" style="color:var(--muted)">AI 正在思考… <span class="think-timer">0s</span></div>';
   log.appendChild(thinking);log.scrollTop=log.scrollHeight;
+  let thinkSec2=0;
+  const thinkTimer2=setInterval(()=>{thinkSec2++;const el=thinking.querySelector('.think-timer');if(el)el.textContent=thinkSec2+'s';},1000);
   chatAbort=new AbortController();
   const btn=document.getElementById('chatSend');
   if(btn){btn.textContent='■';btn.setAttribute('onclick','stopChat()');}
   try{
     S=await api('/api/action',{type:'chat',artifact:k,text:text},chatAbort.signal);
+    clearInterval(thinkTimer2);
     await refresh();
     // AI 最新回复打字机
     const bubbles=document.querySelectorAll('#chat .msg.ai .bubble');
