@@ -135,8 +135,8 @@ class Workbench:
         self.current_project = None
         self.project_tree = {"series": "", "seasons": []}
         self.current = None
-        self.home_messages = []
-        self.home = {}
+        self.home_conversations = []   # 多对话：[{id,title,messages,proposals,ts}]
+        self.home_active_id = None     # 当前活跃对话 id
         self.mode = "home"
         if os.path.isfile(STATE_FILE):
             try:
@@ -175,18 +175,97 @@ class Workbench:
             "current_episode": "EP01",
         }]
         self.current_project = "P01"
-        self.home_messages = [
-            {"who": "AI", "text": "你好。想做什么视频？随便说说你的想法——选题、目标观众、大概多长都行。我会帮你把它理成一个可以开工的项目。",
-             "ts": "2026-12-06T09:00:00"},
-        ]
+        self.home_conversations = [{
+            "id": "C001", "title": "新对话",
+            "messages": [
+                {"who": "AI", "text": "你好。想做什么视频？随便说说你的想法——选题、目标观众、大概多长都行。我会帮你把它理成一个可以开工的项目。",
+                 "ts": "2026-12-07T09:00:00"},
+            ], "proposals": [],
+            "last_proposed_from": "", "ts": _now(),
+        }]
+        self.home_active_id = "C001"
 
-    # ---- 首页（DeepSeek 式初始对话） ----
+    # ---- 首页（DeepSeek 式多对话） ----
+    def _active_conv(self):
+        """返回当前活跃对话 dict，没有则创建一个。"""
+        for c in self.home_conversations:
+            if c["id"] == self.home_active_id:
+                return c
+        # 没找到 → 创建新对话
+        c = {"id": "C%03d" % (len(self.home_conversations) + 1),
+             "title": "新对话",
+             "messages": [], "proposals": [],
+             "last_proposed_from": "", "ts": _now()}
+        self.home_conversations.append(c)
+        self.home_active_id = c["id"]
+        return c
+
+    def new_conversation(self, body):
+        """开新对话：当前对话保留在列表里，主区清空。"""
+        title = (body.get("title") or "").strip()
+        # 给当前对话起个标题（取第一条客户消息前 12 字）
+        cur = self._active_conv()
+        if not cur["title"] or cur["title"] == "新对话":
+            user_msgs = [m for m in cur["messages"] if m["who"] == "客户"]
+            if user_msgs:
+                cur["title"] = user_msgs[0]["text"][:12]
+        # 创建新对话
+        c = {"id": "C%03d" % (len(self.home_conversations) + 1),
+             "title": title or ("对话 %d" % (len(self.home_conversations) + 1)),
+             "messages": [], "proposals": [],
+             "last_proposed_from": "", "ts": _now()}
+        self.home_conversations.append(c)
+        self.home_active_id = c["id"]
+        self.log.append("新对话：%s" % c["title"])
+        self._save()
+        return 200, self.state()
+
+    def switch_conversation(self, body):
+        """切换到历史对话：主区加载该对话的消息和候选。"""
+        cid = body.get("id")
+        c = next((c for c in self.home_conversations if c["id"] == cid), None)
+        if c is None:
+            return 404, {"error": "对话不存在"}
+        self.home_active_id = cid
+        self.log.append("切换对话：%s" % c["title"])
+        self._save()
+        return 200, self.state()
+
+    def delete_candidate(self, body):
+        """删掉一个候选（客户不喜欢的）。"""
+        cid = body.get("conv")
+        idx = body.get("index")
+        c = next((c for c in self.home_conversations if c["id"] == cid), None)
+        if c is None or not (0 <= idx < len(c["proposals"])):
+            return 404, {"error": "候选不存在"}
+        c["proposals"].pop(idx)
+        self.log.append("删除候选 %d" % idx)
+        self._save()
+        return 200, self.state()
+
+    def delete_conversation(self, body):
+        """删掉整段对话。"""
+        cid = body.get("id")
+        c = next((c for c in self.home_conversations if c["id"] == cid), None)
+        if c is None:
+            return 404, {"error": "对话不存在"}
+        if len(self.home_conversations) <= 1:
+            return 409, {"error": "至少保留一个对话"}
+        self.home_conversations = [c for c in self.home_conversations
+                                   if c["id"] != cid]
+        if self.home_active_id == cid:
+            self.home_active_id = self.home_conversations[0]["id"]
+        self.log.append("删除对话：%s" % c["title"])
+        self._save()
+        return 200, self.state()
+
     def home_chat(self, body):
-        """首页对话：聊创意，最终确认才创建项目。"""
+        """首页对话：聊创意，最终确认才创建项目。写入当前活跃对话。"""
         text = (body.get("text") or "").strip()
         if not text:
             return 400, {"error": "说点什么吧"}
-        self.home_messages.append({"who": "客户", "text": text,
+        conv = self._active_conv()
+        conv["messages"].append({"who": "客户", "text": text,
                                   "ts": _now()})
         try:
             out = self.llm.chat(build_messages(
@@ -210,39 +289,35 @@ class Workbench:
                      "· 风险边界：避免影射现实、避免堆砌术语\n\n"
                      "想开工就点「开始创建视频」，我会按这个建档。"
                      % text[:60])
-        self.home_messages.append({"who": "AI", "text": reply,
+        conv["messages"].append({"who": "AI", "text": reply,
                                    "ts": _now()})
         # 出现确认条的时机：①用户明确说"想好了/开始创建" → 立即拟结构；
         # ②聊过两句后 AI 主动拟；③AI 回复里已引导"点开始创建视频" → 立即拟
-        # （AI 都引导了按钮就该出现，不能让用户问第二次）。
-        user_msgs = [m for m in self.home_messages
+        user_msgs = [m for m in conv["messages"]
                      if m["who"] == "客户"]
-        if "proposals" not in self.home:
-            self.home["proposals"] = []
+        if "proposals" not in conv:
+            conv["proposals"] = []
         explicit = any(k in m["text"] for m in user_msgs[-3:]
                       for k in ("开始创建", "创建视频", "想好了",
                                 "可以开始", "就这个", "开工"))
-        last_from = self.home.get("last_proposed_from", "")
-        # 触发拟结构：①明确要创建 ②AI 回复已引导 ③聊两句；
-        # 想法变了（最新提问 ≠ 上次拟结构的来源）→ 追加新候选
+        last_from = conv.get("last_proposed_from", "")
         idea_changed = bool(user_msgs) and user_msgs[-1]["text"] != last_from
         if (explicit or "开始创建视频" in reply
                 or (len(user_msgs) >= 2 and idea_changed)):
             prop = self._propose_structure(
                 user_msgs[-1]["text"], user_msgs[0]["text"])
             if not any(p["series"] == prop["series"]
-                       for p in self.home["proposals"]):
-                self.home["proposals"].append(prop)
-                self.home["last_proposed_from"] = user_msgs[-1]["text"]
-                self.home_messages.append({
+                       for p in conv["proposals"]):
+                conv["proposals"].append(prop)
+                conv["last_proposed_from"] = user_msgs[-1]["text"]
+                conv["messages"].append({
                     "who": "AI",
                     "text": "又拟了一个新候选——系列「%s」· %s · 首集「%s」。"
                             "想法变了就继续聊追加候选，最后你挑一个创建。"
                     % (prop["series"], prop["season"], prop["title"]),
                     "ts": _now()})
             elif explicit or "开始创建视频" in reply:
-                # 想法没变但用户催了 → 提示去候选区选
-                self.home_messages.append({
+                conv["messages"].append({
                     "who": "AI",
                     "text": "候选都在创建区里，挑一个点「创建这个视频」——"
                             "或者继续聊，我随你的新想法追加候选。",
@@ -311,7 +386,7 @@ class Workbench:
         return 200, self.state()
 
     def _last_home_topic(self):
-        for m in reversed(self.home_messages):
+        for m in reversed(self._active_conv()["messages"]):
             if m["who"] == "客户":
                 return m["text"]
         return ""
@@ -686,10 +761,18 @@ class Workbench:
                         "key_set": bool(self.llm.api_key),
                         "base_url": self.llm.base_url},
                 "usage": self._usage(),
-                "home": {"messages": self.home_messages,
-                         "proposals": self.home.get("proposals", []),
-                         "usage": self._usage("home"),
-                         "mode": self.mode,
+                "home": {
+                    "conversations": [
+                        {"id": c["id"], "title": c["title"],
+                         "episode_count": len([m for m in c["messages"]
+                                             if m["who"] == "客户"]),
+                         "ts": c["ts"]}
+                        for c in self.home_conversations],
+                    "active_id": self.home_active_id,
+                    "messages": self._active_conv()["messages"],
+                    "proposals": self._active_conv()["proposals"],
+                    "usage": self._usage("home"),
+                    "mode": self.mode,
                          "projects": [
                              {"id": p["id"], "series": p["series"],
                               "episode_count": sum(len(s["episodes"])
@@ -744,8 +827,8 @@ class Workbench:
             "current_project": self.current_project,
             "projects": self.projects,
             "mode": self.mode,
-            "home_messages": self.home_messages,
-            "home": self.home,
+            "home_conversations": self.home_conversations,
+            "home_active_id": self.home_active_id,
             "project_tree": self.project_tree,
             "episodes": {eid: ep.to_dict() for eid, ep in self.episodes.items()},
         }
@@ -783,8 +866,22 @@ class Workbench:
             "series": "", "seasons": []}
         self.current = data["current"]
         self.mode = data.get("mode", "workbench")
-        self.home_messages = data.get("home_messages", [])
-        self.home = data.get("home", {})
+        # 结构迁移：旧版单 home_messages+home → 多对话列表
+        if "home_conversations" not in data:
+            old_msgs = data.get("home_messages", [])
+            old_prop = data.get("home", {}).get("proposals", [])
+            old_from = data.get("home", {}).get("last_proposed_from", "")
+            self.home_conversations = [{
+                "id": "C001", "title": "历史对话",
+                "messages": old_msgs, "proposals": old_prop,
+                "last_proposed_from": old_from, "ts": "2026-12-06T00:00:00",
+            }] if old_msgs else []
+            self.home_active_id = "C001" if old_msgs else None
+        else:
+            self.home_conversations = data["home_conversations"]
+            self.home_active_id = data.get("home_active_id")
+            if self.home_active_id not in [c["id"] for c in self.home_conversations]:
+                self.home_active_id = self.home_conversations[0]["id"] if self.home_conversations else None
         for eid, ed in data["episodes"].items():
             ep = Episode.from_dict(ed)
             for aid in ep.artifacts:
@@ -815,6 +912,14 @@ class Workbench:
             return self.advance_step(body)
         if kind == "home_chat":
             return self.home_chat(body)
+        if kind == "new_conversation":
+            return self.new_conversation(body)
+        if kind == "switch_conversation":
+            return self.switch_conversation(body)
+        if kind == "delete_candidate":
+            return self.delete_candidate(body)
+        if kind == "delete_conversation":
+            return self.delete_conversation(body)
         if kind == "start_project":
             return self.start_project(body)
         if kind == "pick_project":
