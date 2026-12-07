@@ -273,8 +273,8 @@ class Workbench:
             self.ledger.record("home_chat", out["prompt_chars"],
                               out["completion_chars"], out["cost"], True)
             reply = out["text"]
-            if out.get("thinking"):
-                reply = "〔思考〕" + out["thinking"] + "\n\n" + reply
+            # 思考内容（reasoning_content）是模型内部推理语言（英文），
+            # 不展示在正文里——前端用计时器替代
             hint = ("想好了就点「开始创建视频」，我会用这段对话帮你建档；"
                     "也可以直接告诉我系列名和集标题。")
             if not self.llm.is_configured():
