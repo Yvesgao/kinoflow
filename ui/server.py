@@ -273,8 +273,7 @@ class Workbench:
             self.ledger.record("home_chat", out["prompt_chars"],
                               out["completion_chars"], out["cost"], True)
             reply = out["text"]
-            # 思考内容（reasoning_content）是模型内部推理语言（英文），
-            # 不展示在正文里——前端用计时器替代
+            thinking_text = out.get("thinking", "")
             hint = ("想好了就点「开始创建视频」，我会用这段对话帮你建档；"
                     "也可以直接告诉我系列名和集标题。")
             if not self.llm.is_configured():
@@ -290,6 +289,7 @@ class Workbench:
                      "想开工就点「开始创建视频」，我会按这个建档。"
                      % text[:60])
         conv["messages"].append({"who": "AI", "text": reply,
+                                   "thinking": thinking_text,
                                    "ts": _now()})
         # 出现确认条的时机：①用户明确说"想好了/开始创建" → 立即拟结构；
         # ②聊过两句后 AI 主动拟；③AI 回复里已引导"点开始创建视频" → 立即拟
