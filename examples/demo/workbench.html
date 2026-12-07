@@ -713,8 +713,8 @@ async function sendHome(){
   const thinkTimer=setInterval(()=>{
     thinkSec++;
     const el=thinking.querySelector('.think-timer');if(el)el.textContent=thinkSec+'s';
-    // 每阶段至少 3 秒才切下一阶段
-    if(thinkSec>=3&&thinkIdx<thinkLabels.length-1&&thinkSec>=thinkHold+3){
+    // 每阶段至少 5 秒才切下一阶段
+    if(thinkSec>=5&&thinkIdx<thinkLabels.length-1&&thinkSec>=thinkHold+5){
       thinkIdx++;
       thinkHold=thinkSec;
       const l=thinking.querySelector('.think-label');if(l)l.textContent=thinkLabels[thinkIdx];
