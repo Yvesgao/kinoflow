@@ -355,7 +355,7 @@ class Workbench:
                     "title": "第 01 集 · " + (topic or "开场")}
 
     def start_project(self, body):
-        """首页确认 → 创建项目 → 展开工作台。"""
+        """首页确认 → 创建项目 → 展开工作台（不等 LLM，即时建档）。"""
         series = (body.get("series") or "我的视频项目").strip()
         season = (body.get("season") or "第一季").strip()
         title = (body.get("title") or "未命名集").strip()
@@ -367,7 +367,10 @@ class Workbench:
         self.mode = "workbench"
         self.project_tree = {"series": series, "seasons": []}
         ep_id = "EP%02d" % (len(self.episodes) + 1)
-        ep = self._build_episode_from_topic(ep_id, title, topic, series)
+        # 即时建档：只建 project（填系列名）+ topic（填用户原文），不调 LLM
+        ep = self._build_episode_empty(ep_id, title, series)
+        ep.artifacts["topic"].content = topic
+        ep.thread("topic").say("AI", "选题已录入——审完点确认，再生成脚本。")
         self.episodes[ep_id] = ep
         self.project_tree["seasons"].append(
             {"name": season, "episodes": [
