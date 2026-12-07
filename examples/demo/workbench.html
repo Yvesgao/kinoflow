@@ -21,13 +21,26 @@
   input:focus,textarea:focus,select:focus{outline:none;border-color:var(--blue)}
   .hint{font-size:11px;color:var(--muted);font-weight:400}
 
-  /* ================= 首页（DeepSeek 式初始对话） ================= */
-  #homeView{height:100vh;display:flex;flex-direction:column;align-items:center}
-  .home-top{width:100%;max-width:760px;padding:26px 20px 0;display:flex;justify-content:space-between;align-items:center}
-  .home-brand{font-size:17px;font-weight:600;display:flex;align-items:center;gap:10px}
+  /* ================= 首页（DeepSeek 式多对话） ================= */
+  #homeView{height:100vh;display:flex}
+  .home-side{width:240px;flex:none;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 0}
+  .home-side .home-brand{padding:0 16px 14px;font-size:16px;font-weight:600;display:flex;align-items:center;gap:10px}
   .logo-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;box-shadow:0 4px 14px rgba(37,99,235,.25)}
   .brand-name{font-size:17px;font-weight:700;line-height:1.2}
   .brand-slogan{font-size:11px;color:var(--muted);font-weight:400}
+  .side-head{padding:0 16px 10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;color:var(--muted)}
+  .side-head button{border:none;background:none;font-size:15px;color:var(--blue);cursor:pointer}
+  .conv-list{flex:1;overflow-y:auto;padding:0 8px}
+  .conv-item{padding:8px 10px;border-radius:8px;cursor:pointer;font-size:12.5px;display:flex;align-items:center;gap:6px;transition:.12s}
+  .conv-item:hover{background:var(--gray-bg)}
+  .conv-item.on{background:var(--blue-bg);color:var(--blue);font-weight:600}
+  .conv-item .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .conv-item .del{opacity:0;font-size:11px;color:var(--muted);flex:none}
+  .conv-item:hover .del{opacity:1}
+  .conv-item .del:hover{color:#dc2626}
+  .home-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center}
+  .home-top{width:100%;max-width:760px;padding:22px 20px 0;display:flex;justify-content:space-between;align-items:center}
+  .conv-title{font-size:15px;font-weight:600}
   .home-suggest{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:14px}
   .home-suggest span{font-size:12px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:5px 13px;cursor:pointer;transition:.15s}
   .home-suggest span:hover{border-color:var(--blue);color:var(--blue);background:var(--blue-bg)}
@@ -73,6 +86,8 @@
   .hc-item .t b{display:block;font-size:12.5px}
   .hc-item .t span{font-size:10.5px;color:var(--muted)}
   .hc-item button{padding:4px 12px;font-size:11px;flex:none}
+  .hc-item .delc{border:none;background:none;font-size:13px;color:var(--muted);padding:2px 6px;border-radius:5px}
+  .hc-item .delc:hover{color:#dc2626;background:rgba(220,38,38,.08)}
   .hc-item.new{border-style:dashed;color:var(--muted);justify-content:center}
   .hc-new{font-size:11px;color:var(--muted);margin-top:6px}
   .home-confirm input{flex:1;min-width:110px}
@@ -230,9 +245,9 @@
 </head>
 <body>
 
-<!-- ================= 首页：DeepSeek 式初始对话 ================= -->
+<!-- ================= 首页：DeepSeek 式多对话 ================= -->
 <div id="homeView">
-  <div class="home-top">
+  <div class="home-side">
     <div class="home-brand">
       <span class="logo-mark">K</span>
       <div>
@@ -240,29 +255,39 @@
         <div class="brand-slogan">把一个想法，变成一支视频</div>
       </div>
     </div>
-    <div style="display:flex;gap:8px;align-items:center">
-      <span class="set-status" id="keyStatus"></span>
-      <button class="gear" onclick="showSettings()" title="系统设置 · 配置云端模型">⚙</button>
+    <div class="side-head">
+      <span>💡 创意列表</span>
+      <button onclick="newConversationUI()" title="开新对话">＋</button>
     </div>
+    <div class="conv-list" id="convList"></div>
   </div>
-  <div class="home-chat">
-    <div class="home-log" id="homeLog"></div>
-    <div class="home-suggest" id="homeSuggest"></div>
-    <div class="home-composer">
-      <div class="home-tools">
-        <select id="homeModelSel" onchange="switchModel()"></select>
-        <span class="usage" id="homeUsage"></span>
+  <div class="home-main">
+    <div class="home-top">
+      <span class="conv-title" id="convTitle">新对话</span>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="set-status" id="keyStatus"></span>
+        <button class="gear" onclick="showSettings()" title="系统设置 · 配置云端模型">⚙</button>
       </div>
-      <div id="homeConfirm" class="home-confirm">
-        <div class="hc-head">🎬 想创建哪个视频？挑一个，或继续聊追加候选</div>
-        <div class="hc-list" id="hcList"></div>
-        <div class="hc-new">还没有候选？直接说你想做什么视频，AI 拟好就出现在这里。</div>
+    </div>
+    <div class="home-chat">
+      <div class="home-log" id="homeLog"></div>
+      <div class="home-suggest" id="homeSuggest"></div>
+      <div class="home-composer">
+        <div class="home-tools">
+          <select id="homeModelSel" onchange="switchModel()"></select>
+          <span class="usage" id="homeUsage"></span>
+        </div>
+        <div id="homeConfirm" class="home-confirm">
+          <div class="hc-head">🎬 想创建哪个视频？挑一个，或继续聊追加候选</div>
+          <div class="hc-list" id="hcList"></div>
+          <div class="hc-new">还没有候选？直接说你想做什么视频，AI 拟好就出现在这里。</div>
+        </div>
+        <div class="home-input-wrap">
+          <textarea id="homeInput" placeholder="想做什么视频？说说你的选题、目标观众、长度…（Enter 发送 · Shift+Enter 换行）" onkeydown="homeEnter(event)"></textarea>
+          <button id="homeSend" class="home-send" onclick="sendHome()">↑</button>
+        </div>
+        <div id="homeExisting" class="home-existing" style="display:none"></div>
       </div>
-      <div class="home-input-wrap">
-        <textarea id="homeInput" placeholder="想做什么视频？说说你的选题、目标观众、长度…（Enter 发送 · Shift+Enter 换行）" onkeydown="homeEnter(event)"></textarea>
-        <button id="homeSend" class="home-send" onclick="sendHome()">↑</button>
-      </div>
-      <div id="homeExisting" class="home-existing" style="display:none"></div>
     </div>
   </div>
 </div>
@@ -530,6 +555,10 @@ function showHome(){
   document.getElementById('appView').style.display='none';
   renderLLM();renderKeyStatus();
   renderSuggest();
+  renderConvList();
+  // 当前对话标题
+  const cur=(S.home.conversations||[]).find(c=>c.id===S.home.active_id);
+  document.getElementById('convTitle').textContent=cur?cur.title:'新对话';
   const log=document.getElementById('homeLog');log.innerHTML='';
   (S.home.messages||[]).forEach(m=>{
     const e=document.createElement('div');
@@ -549,7 +578,7 @@ function showHome(){
       +projects.map(p=>'<b>'+p.series+'</b>（'+p.episode_count+' 集）'
         +'<span class="pick" onclick="enterProject(\''+p.id+'\')">进入 →</span>').join('　');
   }else box.style.display='none';
-  // 候选列表：聊过几句后 AI 拟的结构都在这里，客户挑一个创建
+  // 候选列表：当前对话里 AI 拟的结构，每行带删除
   const props=S.home.proposals||[];
   const talked=(S.home.messages||[]).some(m=>m.who==='客户');
   document.getElementById('homeConfirm').classList.toggle('show',talked&&props.length>0);
@@ -557,9 +586,40 @@ function showHome(){
   props.forEach((p,i)=>{
     const d=document.createElement('div');d.className='hc-item';
     d.innerHTML='<span class="t"><b>'+esc(p.series)+'</b><span>'+esc(p.season)+' · 首集「'+esc(p.title)+'」</span></span>'
+      +'<button class="delc" onclick="deleteCandidate('+i+')" title="删掉这个候选">✕</button>'
       +'<button onclick="startFromHome('+i+',this)">创建这个视频</button>';
     list.appendChild(d);
   });
+}
+
+/* 创意列表（左侧对话列表） */
+function renderConvList(){
+  const box=document.getElementById('convList');box.innerHTML='';
+  (S.home.conversations||[]).forEach(c=>{
+    const d=document.createElement('div');
+    d.className='conv-item'+(c.id===S.home.active_id?' on':'');
+    d.innerHTML='<span class="t">'+esc(c.title||'新对话')+'</span>'
+      +'<span class="del" onclick="deleteConversationUI(\''+c.id+'\')">✕</span>';
+    d.setAttribute('onclick','switchConversationUI(\''+c.id+'\')');
+    box.appendChild(d);
+  });
+}
+async function newConversationUI(){
+  try{S=await api('/api/action',{type:'new_conversation'});showHome();}
+  catch(e){alert(e.message);}
+}
+async function switchConversationUI(id){
+  try{S=await api('/api/action',{type:'switch_conversation',id:id});showHome();}
+  catch(e){alert(e.message);}
+}
+async function deleteConversationUI(id){
+  if(!confirm('删掉这段对话？里面的候选和消息都会清掉。'))return;
+  try{S=await api('/api/action',{type:'delete_conversation',id:id});showHome();}
+  catch(e){alert(e.message);}
+}
+async function deleteCandidate(idx){
+  try{S=await api('/api/action',{type:'delete_candidate',conv:S.home.active_id,index:idx});showHome();}
+  catch(e){alert(e.message);}
 }
 function showApp(){
   document.getElementById('homeView').style.display='none';
