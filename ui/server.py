@@ -367,16 +367,17 @@ class Workbench:
         self.mode = "workbench"
         self.project_tree = {"series": series, "seasons": []}
         ep_id = "EP%02d" % (len(self.episodes) + 1)
-        # 即时建档：只建 project（填系列名）+ topic（填首页对话摘要），不调 LLM
+        # 即时建档：只建 project（填系列名）+ topic（填 AI 选题建议），不调 LLM
         ep = self._build_episode_empty(ep_id, title, series)
-        # 把首页对话的选题讨论内容注入选题工件
+        # 选题工件注入 AI 针对这个选题给出的建议内容（有 thinking 的 LLM 回复）
         conv = self._active_conv()
         topic_content = topic
         if conv:
-            ai_msgs = [m for m in conv["messages"] if m["who"] == "AI"]
-            if ai_msgs:
-                topic_content = topic + "\n\n--- 首页对话摘要 ---\n" + \
-                    "\n".join(m["text"][:200] for m in ai_msgs[-3:])
+            llm_replies = [m for m in conv["messages"]
+                          if m["who"] == "AI" and m.get("thinking")]
+            if llm_replies:
+                topic_content = topic + "\n\n--- AI 选题建议 ---\n" + \
+                    llm_replies[-1]["text"][:600]
         ep.artifacts["topic"].save_content(topic_content)
         ep.thread("topic").say("AI", "选题已录入（含首页对话摘要）——审完点确认，再生成脚本。")
         self.episodes[ep_id] = ep
