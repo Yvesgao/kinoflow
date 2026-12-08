@@ -439,7 +439,7 @@
 const LABEL={confirmed:'已定',reviewing:'修改中',stale:'需重算',draft:'草稿'};
 const STAGES=[
   {id:'S0',name:'项目',items:['project']},
-  {id:'S1',name:'选题立项',items:['topic','script']},
+  {id:'S1',name:'脚本',items:['script']},
   {id:'S2',name:'口播稿',items:['vo_text']},
   {id:'S3',name:'口播音 / 字幕',items:['vo_audio','subs']},
   {id:'S4',name:'动画分段',items:['anim1','anim2','anim3']},
@@ -449,7 +449,6 @@ const STAGES=[
 ];
 const CTX_CHIPS={
   project:['换个项目名','生成更吸引人的名称'],
-  topic:['换个切入点','补充调研结论'],
   script:['改开场钩子','拆短长句'],
   vo_text:['改短第一句','核算字数时长','让 AI 润色'],
   vo_audio:['换音色','重生成语音','试听'],
@@ -893,7 +892,7 @@ function renderFiles(){
 }
 function toggleFold(k){folded[k]=!folded[k];renderFiles();}
 function ico(k){
-  return {project:'🏷️',topic:'🔍',script:'📜',vo_text:'✍️',vo_audio:'🔊',subs:'💬',
+  return {project:'🏷️',script:'📜',vo_text:'✍️',vo_audio:'🔊',subs:'💬',
     anim1:'🎞️',anim2:'🎞️',anim3:'🎞️',bgm_catalog:'🎵',bgm_cue:'⏱️',
     bgm_mix:'🎚️',merged:'🎬',cover:'🖼️',meta:'🏷️'}[k]||'◻';
 }
