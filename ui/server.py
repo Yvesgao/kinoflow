@@ -40,9 +40,7 @@ MEDIA = os.path.join(WORK, "media")
 SEED = [
     ("project", "项目名称", "meta", [], "v1",
      "魔道科普 · 第一集：火从哪里来"),
-    ("topic", "选题", "text", [], "v2",
-     "选题想法：从魔道内部视角讲修仙世界的能量逻辑。\nAI 调研结论：差异化在科普「火」如何决定境界；风险：避免影射现实宗教。"),
-    ("script", "脚本", "text", ["topic"], "v6",
+    ("script", "脚本", "text", ["project"], "v1",
      "开场：人身上都有一团火，生下来就烧。"),
     ("vo_text", "口播稿", "text", ["script"], "v3",
      "人身上都有一团火，生下来就烧。\n只是有人烧了一辈子，还是一根火柴。"),
@@ -149,16 +147,11 @@ class Workbench:
 
     # ---- 项目管理：项目（系列）→ 季 → 集（多项目可切换） ----
     def _seed(self):
-        # 从零种子：一集空骨架（项目名/选题/脚本），其余逐步生成
+        # 从零种子：一集空骨架（项目名称），脚本等确认后生成
         self.episodes = {
             "EP01": self._build_episode_empty(
                 "EP01", "第 01 集 · 未命名选题", "我的视频项目"),
         }
-        self.episodes["EP01"].artifacts["topic"].content = (
-            "选题想法：（空——在首页或导演台告诉我想做什么，"
-            "AI 调研后填入）")
-        self.episodes["EP01"].thread("topic").say(
-            "AI", "选题还是空的——告诉我你想做什么视频，我来调研建档。")
         self.project_tree = {
             "series": "我的视频项目",
             "seasons": [
@@ -359,30 +352,16 @@ class Workbench:
         series = (body.get("series") or "我的视频项目").strip()
         season = (body.get("season") or "第一季").strip()
         title = (body.get("title") or "未命名集").strip()
-        topic = (body.get("topic") or "").strip()
-        if not topic:
-            topic = self._last_home_topic()
-        if not topic:
-            return 400, {"error": "还没有选题——先在首页聊聊，或直接填写选题想法"}
         self.mode = "workbench"
         self.project_tree = {"series": series, "seasons": []}
         ep_id = "EP%02d" % (len(self.episodes) + 1)
-        # 即时建档：只建 project（填系列名）+ topic（填 AI 选题建议），不调 LLM
-        conv = self._active_conv()
-        topic_content = topic
-        if conv:
-            llm_replies = [m for m in conv["messages"]
-                          if m["who"] == "AI" and m.get("thinking")]
-            if llm_replies:
-                topic_content = topic + "\n\n--- AI 选题建议 ---\n" + \
-                    llm_replies[-1]["text"][:600]
-        ep = self._build_episode_empty(ep_id, title, series, topic_content)
-        ep.thread("topic").say("AI", "选题已录入（含首页对话摘要）——审完点确认，再生成脚本。")
+        # 即时建档：只建 project（填系列名），不调 LLM
+        ep = self._build_episode_empty(ep_id, title, series)
         self.episodes[ep_id] = ep
         self.project_tree["seasons"].append(
             {"name": season, "episodes": [
                 {"id": ep_id, "title": title,
-                 "stage": "新建 · 选题已录入，待客户确认"}]})
+                 "stage": "新建 · 项目名称已录入，待客户确认"}]})
         self.current = ep_id
         pid = "P%02d" % (len(self.projects) + 1)
         self.projects.append({
@@ -440,19 +419,15 @@ class Workbench:
         series = (body.get("series") or "新系列").strip()
         season = (body.get("season") or "第一季").strip()
         title = (body.get("title") or "未命名集").strip()
-        topic = (body.get("topic") or "").strip()
         pid = "P%02d" % (len(self.projects) + 1)
         self.project_tree = {"series": series, "seasons": []}
         ep_id = "EP%02d" % (len(self.episodes) + 1)
-        if topic:
-            ep = self._build_episode_from_topic(ep_id, title, topic, series)
-        else:
-            ep = self._build_episode_empty(ep_id, title,
+        ep = self._build_episode_empty(ep_id, title,
                                          self.project_tree["series"])
         self.project_tree["seasons"].append(
             {"name": season, "episodes": [
                 {"id": ep_id, "title": title,
-                 "stage": "新建 · 待录入选题想法"}]})
+                 "stage": "新建 · 项目名称已录入，待客户确认"}]})
         self.episodes[ep_id] = ep
         self.current = ep_id
         self.projects.append({
@@ -516,67 +491,34 @@ class Workbench:
         if season is None:
             return 404, {"error": "季不存在：%s" % season_name}
         ep_id = "EP%02d" % (len(self.episodes) + 1)
-        if topic:
-            ep = self._build_episode_from_topic(ep_id, title, topic, series)
-        else:
-            ep = self._build_episode_empty(ep_id, title,
+        ep = self._build_episode_empty(ep_id, title,
                                          self.project_tree["series"])
         season["episodes"].append({"id": ep_id, "title": title,
-                                   "stage": "新建 · 待录入选题想法"})
+                                   "stage": "新建 · 项目名称已录入，待客户确认"})
         self.episodes[ep_id] = ep
         self.current = ep_id
         self.log.append("新建集：%s · %s" % (ep_id, title))
         self._save()
         return 200, self.state()
 
-    def _build_episode_from_topic(self, ep_id, title, topic, series=""):
-        """从零建档：只建 项目名称（填系列名）+ 选题（AI 调研）。
-        脚本及以后全部等选题确认后逐步生成。版本一律 v1。"""
-        research = self._research(topic)  # 只调一次
+    def _build_episode_empty(self, ep_id, title, series=""):
+        """空集建档：只建项目名称。脚本等确认后生成。"""
         ep = Episode(ep_id, title)
         for aid, name, kind, deps, ver, content in SEED:
-            if aid not in ("project", "topic"):
-                continue  # 脚本及以后：选题确认后再生效
-            if aid == "project":
-                content = series or "未命名系列"
-            elif aid == "topic":
-                content = topic + "\n" + research
-            art = Artifact(aid, name, kind, deps, content, "v1")
-            art.status = DRAFT
-            art.history = []
-            ep.add_artifact(art)
-        ep.timeline = TimelineIndex(
-            [], related_map={"default": []})
-        for aid in ep.artifacts:
-            ep.thread(aid).say(
-                "AI", "这是「%s」的独立对话。你在这里提的要求只作用于这个工件。"
-                % ep.artifacts[aid].name)
-        ep.thread("topic").say("AI", research)
-        return ep
-
-    def _build_episode_empty(self, ep_id, title, series="", topic_content=""):
-        """空集建档（无选题）：只建项目名 + 选题（可带内容）。"""
-        ep = Episode(ep_id, title)
-        for aid, name, kind, deps, ver, content in SEED:
-            if aid not in ("project", "topic"):
+            if aid != "project":
                 continue
-            if aid == "project":
-                content = series or "未命名系列"
-            elif aid == "topic":
-                content = topic_content or "（尚未录入选题想法——在首页或导演台告诉我想做什么，AI 调研后填入）"
+            content = series or "未命名系列"
             art = Artifact(aid, name, kind, deps, content, "v1")
             art.status = DRAFT
             art.history = []
             ep.add_artifact(art)
         ep.timeline = TimelineIndex([], related_map={"default": []})
-        for aid in ep.artifacts:
-            ep.thread(aid).say(
-                "AI", "这是「%s」的独立对话。你在这里提的要求只作用于这个工件。"
-                % ep.artifacts[aid].name)
+        ep.thread("project").say(
+            "AI", "这是「项目名称」的独立对话。你在这里提的要求只作用于这个工件。")
         return ep
 
     # ---- 逐步生成：按依赖链生成下一个工件 ----
-    STEP_ORDER = ["topic", "script", "vo_text", "vo_audio", "subs",
+    STEP_ORDER = ["script", "vo_text", "vo_audio", "subs",
                   "anim1", "anim2", "anim3", "bgm_catalog", "bgm_cue",
                   "bgm_mix", "merged", "cover", "meta"]
 
