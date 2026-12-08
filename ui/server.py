@@ -367,10 +367,18 @@ class Workbench:
         self.mode = "workbench"
         self.project_tree = {"series": series, "seasons": []}
         ep_id = "EP%02d" % (len(self.episodes) + 1)
-        # 即时建档：只建 project（填系列名）+ topic（填用户原文），不调 LLM
+        # 即时建档：只建 project（填系列名）+ topic（填首页对话摘要），不调 LLM
         ep = self._build_episode_empty(ep_id, title, series)
-        ep.artifacts["topic"].content = topic
-        ep.thread("topic").say("AI", "选题已录入——审完点确认，再生成脚本。")
+        # 把首页对话的选题讨论内容注入选题工件
+        conv = self._active_conv()
+        topic_content = topic
+        if conv:
+            ai_msgs = [m for m in conv["messages"] if m["who"] == "AI"]
+            if ai_msgs:
+                topic_content = topic + "\n\n--- 首页对话摘要 ---\n" + \
+                    "\n".join(m["text"][:200] for m in ai_msgs[-3:])
+        ep.artifacts["topic"].save_content(topic_content)
+        ep.thread("topic").say("AI", "选题已录入（含首页对话摘要）——审完点确认，再生成脚本。")
         self.episodes[ep_id] = ep
         self.project_tree["seasons"].append(
             {"name": season, "episodes": [
@@ -1039,8 +1047,16 @@ class Workbench:
 
     def _llm_reply(self, text, art_id):
         art = self.episode.artifacts[art_id]
+        # 注入首页对话上下文（选题讨论等），让 AI 知道用户从哪聊过来的
+        home_ctx = ""
+        conv = self._active_conv()
+        if conv:
+            user_msgs = [m for m in conv["messages"] if m["who"] == "客户"]
+            if user_msgs:
+                home_ctx = "首页对话背景：%s" % user_msgs[-1]["text"][:200]
         try:
-            out = self.llm.chat(build_messages(text, art.name, art.content))
+            out = self.llm.chat(build_messages(text, art.name, art.content,
+                                               home_ctx))
         except (LLMConfigError, LLMCallError) as e:
             self.ledger.record("chat:%s" % art_id, 0, 0, 0.0,
                               False, note=str(e)[:120])
