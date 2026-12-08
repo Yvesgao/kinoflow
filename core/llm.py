@@ -167,19 +167,21 @@ class LLMCallError(Exception):
 
 
 SYSTEM_PROMPT = (
-    "你是 KinoFlow 视频工作台的内容助手，服务中文科普短视频制作。"
+    "你是 KinoFlow 视频工作台的内容助手，服务各类短视频制作"
+    "（科普、剧情、教程、纪录片等不限题材，语言跟随客户提问）。"
     "客户会给你当前工件和修改要求，你直接给可用的结果："
     "改稿就给改后的全文，建议就给 2-3 条具体建议。不解释、不客套、不复述要求。"
     "【语言铁律】只用与客户提问完全相同的语言回答（客户用中文就全程纯中文，"
-    "禁止中英夹杂、不要蹦英文单词；专有名词可保留原文）。"
-    "你的思考过程（reasoning_content）也请用中文进行。"
+    "客户用英文就用英文，禁止中英夹杂、不要蹦对方不用的语言；专有名词可保留原文）。"
 )
 
 
-def build_messages(user_text, artifact_name, artifact_content=""):
+def build_messages(user_text, artifact_name, artifact_content="", extra_context=""):
     content = ("当前工件：%s\n" % artifact_name)
     if artifact_content:
         content += "当前内容：%s\n" % artifact_content[:300]
+    if extra_context:
+        content += extra_context + "\n"
     content += "客户要求：%s" % user_text
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
