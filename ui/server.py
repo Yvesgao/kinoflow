@@ -368,8 +368,6 @@ class Workbench:
         self.project_tree = {"series": series, "seasons": []}
         ep_id = "EP%02d" % (len(self.episodes) + 1)
         # 即时建档：只建 project（填系列名）+ topic（填 AI 选题建议），不调 LLM
-        ep = self._build_episode_empty(ep_id, title, series)
-        # 选题工件注入 AI 针对这个选题给出的建议内容（有 thinking 的 LLM 回复）
         conv = self._active_conv()
         topic_content = topic
         if conv:
@@ -378,7 +376,7 @@ class Workbench:
             if llm_replies:
                 topic_content = topic + "\n\n--- AI 选题建议 ---\n" + \
                     llm_replies[-1]["text"][:600]
-        ep.artifacts["topic"].save_content(topic_content)
+        ep = self._build_episode_empty(ep_id, title, series, topic_content)
         ep.thread("topic").say("AI", "选题已录入（含首页对话摘要）——审完点确认，再生成脚本。")
         self.episodes[ep_id] = ep
         self.project_tree["seasons"].append(
@@ -556,8 +554,8 @@ class Workbench:
         ep.thread("topic").say("AI", research)
         return ep
 
-    def _build_episode_empty(self, ep_id, title, series=""):
-        """空集建档（无选题）：只建项目名 + 选题占位。"""
+    def _build_episode_empty(self, ep_id, title, series="", topic_content=""):
+        """空集建档（无选题）：只建项目名 + 选题（可带内容）。"""
         ep = Episode(ep_id, title)
         for aid, name, kind, deps, ver, content in SEED:
             if aid not in ("project", "topic"):
@@ -565,7 +563,7 @@ class Workbench:
             if aid == "project":
                 content = series or "未命名系列"
             elif aid == "topic":
-                content = "（尚未录入选题想法——在首页或导演台告诉我想做什么，AI 调研后填入）"
+                content = topic_content or "（尚未录入选题想法——在首页或导演台告诉我想做什么，AI 调研后填入）"
             art = Artifact(aid, name, kind, deps, content, "v1")
             art.status = DRAFT
             art.history = []
