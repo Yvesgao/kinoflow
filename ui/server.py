@@ -677,58 +677,65 @@ class Workbench:
                 for i, l in enumerate(lines))
         elif kind == "anim":
             # anim 阶段：LLM 生成 bpy 脚本 → Blender 无头渲染出 MP4
-            vo_text = ep.artifacts.get("vo_text")
-            scene_desc = vo_text.content if vo_text else up[:500]
-            anim_prompt = (
-                "你是 Blender 技术总监。写一个 bpy Python 脚本，"
-                "程序化生成 3D 动画场景。\n"
-                "【场景描述】\n%s\n"
-                "【技术要求】\n"
-                "· 引擎：EEVEE（快速预览）\n"
-                "· 分辨率：1920x1080，30fps\n"
-                "· 时长：10 秒（frame_start=1, frame_end=300）\n"
-                "· 输出：FFMPEG → MPEG4 → H264 → %s\n"
-                "【代码纪律】\n"
-                "· 先 bpy.ops.object.select_all + delete 清默认场景\n"
-                "· 参数化几何体，材质用 Principled BSDF\n"
-                "· 三点布光：主光/补光/轮廓光\n"
-                "· 相机动画用关键帧（确定性，不用随机数）\n"
-                "· 只输出 Python 脚本代码，不要解释"
-                % (scene_desc[:500], os.path.join(MEDIA, "anim_%s.mp4" % aid))
-            )
             try:
+                vo_text = ep.artifacts.get("vo_text")
+                scene_desc = vo_text.content if vo_text else up[:500]
+                anim_prompt = (
+                    "你是 Blender 技术总监。写一个 bpy Python 脚本，"
+                    "程序化生成 3D 动画场景。\n"
+                    "【场景描述】\n%s\n"
+                    "【技术要求】\n"
+                    "· 引擎：EEVEE（快速预览）\n"
+                    "· 分辨率：1920x1080，30fps\n"
+                    "· 时长：10 秒（frame_start=1, frame_end=300）\n"
+                    "· 输出：FFMPEG → MPEG4 → H264 → %s\n"
+                    "【代码纪律】\n"
+                    "· 先 bpy.ops.object.select_all + delete 清默认场景\n"
+                    "· 参数化几何体，材质用 Principled BSDF\n"
+                    "· 三点布光：主光/补光/轮廓光\n"
+                    "· 相机动画用关键帧（确定性，不用随机数）\n"
+                    "· 只输出 Python 脚本代码，不要解释"
+                    % (scene_desc[:500], os.path.join(MEDIA, "anim_%s.mp4" % aid))
+                )
                 out = self.llm.chat(build_messages(
                     anim_prompt, "Blender 脚本", ""))
                 self.ledger.record("gen:%s" % aid,
                                   out["prompt_chars"],
                                   out["completion_chars"], out["cost"], True)
                 script_code = out["text"]
-                # 写脚本到临时文件
-                script_path = os.path.join(WORK, "anim_%s.py" % aid)
-                with open(script_path, "w", encoding="utf-8") as f:
-                    f.write(script_code)
-                # 调 Blender 无头渲染
-                blender_exe = r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
-                if not os.path.exists(blender_exe):
-                    blender_exe = "blender"  # fallback: PATH
-                result = subprocess.run(
-                    [blender_exe, "--background", "--python", script_path],
-                    capture_output=True, text=True, timeout=300)
-                mp4_path = os.path.join(MEDIA, "anim_%s.mp4" % aid)
-                if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
-                    content = mp4_path
-                    note = "「%s」已渲染（%s）——审完点确认。" % (
-                        name, os.path.getsize(mp4_path) // 1024, "KB")
+                if not script_code.strip() or "import bpy" not in script_code:
+                    content = "（LLM 未返回有效 bpy 脚本，请直接手工编辑）"
+                    note = "「%s」脚本生成失败——请手工编写或重试。" % name
                 else:
-                    content = "（Blender 渲染失败，请直接手工编辑或重试）\n%s" % \
-                        result.stderr[-200:] if result.stderr else ""
-                    note = "「%s」渲染失败——查看日志后重试。" % name
+                    # 写脚本到临时文件
+                    script_path = os.path.join(WORK, "anim_%s.py" % aid)
+                    with open(script_path, "w", encoding="utf-8") as f:
+                        f.write(script_code)
+                    # 调 Blender 无头渲染
+                    blender_exe = r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
+                    if not os.path.exists(blender_exe):
+                        blender_exe = "blender"
+                    result = subprocess.run(
+                        [blender_exe, "--background", "--python", script_path],
+                        capture_output=True, text=True, timeout=300)
+                    mp4_path = os.path.join(MEDIA, "anim_%s.mp4" % aid)
+                    if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
+                        content = mp4_path
+                        note = "「%s」已渲染（%d KB）——审完点确认。" % (
+                            name, os.path.getsize(mp4_path) // 1024)
+                    else:
+                        err = result.stderr[-200:] if result.stderr else "未知错误"
+                        content = "（Blender 渲染失败：%s）" % err
+                        note = "「%s」渲染失败——查看日志后重试。" % name
             except subprocess.TimeoutExpired:
                 content = "（Blender 渲染超时（>300s），请重试或手工编辑）"
                 note = "「%s」渲染超时。" % name
             except (LLMConfigError, LLMCallError) as e:
                 content = "（云端 AI 暂不可用，请直接手工编辑）"
                 note = "「%s」LLM 调用失败：%s" % (name, str(e)[:60])
+            except Exception as e:
+                content = "（动画生成异常：%s）" % str(e)[:100]
+                note = "「%s」异常——请重试。" % name
         elif kind == "bgm":
             content = "候选曲目调研 · 待 AI 扫描（Pixabay 免费曲）"
         art = Artifact(aid, name, kind, deps, content, "v1")
