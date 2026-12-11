@@ -732,33 +732,61 @@ class Workbench:
                             content = "（Blender 渲染失败：%s）" % err
                             note = "「%s」Blender 渲染失败——查看日志后重试。" % name
                 else:
-                    # === 方案 B：Three.js 浏览器渲染（img2threejs 方法论） ===
-                    ref_img = body.get("reference_image") if body else None
-                    ref_hint = ""
-                    if ref_img and os.path.exists(ref_img):
-                        ref_hint = "\n【参考图】%s（AI 需分析此图的结构、材质、比例）" % ref_img
-                    anim_prompt = (
-                        "你是 Three.js 3D 重建专家，遵循 img2threejs 8 阶段重建方法论。\n"
-                        "【场景描述】\n%s%s\n"
-                        "【8 阶段重建流程】\n"
-                        "1. 分析：拆解组件层级（宏观→中观→微观），识别材质（PBR术语）、比例、灯光\n"
-                        "2. 评估：复杂度（simple/moderate/complex），写质量契约\n"
-                        "3. 规格：组件树（Group→Mesh）、材质参数、灯光、pivot、动画锚点\n"
-                        "4. Blockout：基础几何体（立方体/球体/圆柱），比例和轮廓正确\n"
-                        "5. Structure：结构细节（接缝、倒角、紧固件），拓扑正确\n"
-                        "6. Form：形体细化（曲面、拉伸、位移），形体准确\n"
-                        "7. Material：PBR 材质（MeshStandardMaterial，程序化贴图），材质匹配\n"
-                        "8. Lighting + Interaction：灯光（环境光+方向光+补光），相机动画\n"
-                        "【技术要求】\n"
-                        "· Three.js r160（CDN 单文件，无 addons）\n"
-                        "· 分辨率：1920x1080，30fps，10 秒（300 帧）\n"
-                        "· 程序化几何体（不依赖外部模型）\n"
-                        "· 确定性：所有几何体由参数算出，不用随机数\n"
-                        "· 暴露 window.render(t) 函数（t=帧号→画面）\n"
-                        "· 自包含 HTML，内联 CSS/JS\n"
-                        "· 只输出 HTML 代码，不要解释"
-                        % (scene_desc[:500], ref_hint)
-                    )
+                    # === 方案 B/C 决策 ===
+                    fast_kw = ("快速", "素材", "图库", "stock", "简单", "拼接")
+                    use_stock = any(k in scene_desc for k in fast_kw)
+                    if use_stock:
+                        # === 方案 C：素材库匹配（Pexels/Pixabay，像 MoneyPrinterTurbo） ===
+                        stock_prompt = (
+                            "你是素材匹配专家。基于口播稿生成英文搜索关键词，"
+                            "用于 Pexels/Pixabay 免费图库匹配视频素材。\n"
+                            "【口播稿】\n%s\n"
+                            "【输出格式】每段口播稿对应一行：\n"
+                            "段落序号|英文关键词(逗号分隔)|时长秒数\n"
+                            "只输出关键词列表，不要解释。" % scene_desc[:500]
+                        )
+                        out = self.llm.chat(build_messages(
+                            stock_prompt, "素材关键词", ""))
+                        self.ledger.record("gen:%s" % aid,
+                                          out["prompt_chars"],
+                                          out["completion_chars"], out["cost"], True)
+                        keywords = out["text"]
+                        # 存关键词供前端调 Pexels API
+                        content = "STOCK:%s" % keywords
+                        note = "「%s」素材关键词已生成——前端匹配 Pexels/Pixabay。" % name
+                    else:
+                        # === 方案 B：Three.js 浏览器渲染（img2threejs + threejs.cc 方法论） ===
+                        ref_img = body.get("reference_image") if body else None
+                        ref_hint = ""
+                        if ref_img and os.path.exists(ref_img):
+                            ref_hint = "\n【参考图】%s（AI 需分析此图的结构、材质、比例）" % ref_img
+                        threejs_ref = (
+                            "\n【参考案例】threejs.cc（1218 个 Three.js 案例库）——"
+                            "生成前参考类似案例的代码模式：程序化几何体、"
+                            "PBR 材质、灯光方案、运镜写法"
+                        )
+                        anim_prompt = (
+                            "你是 Three.js 3D 重建专家，遵循 img2threejs 8 阶段重建方法论。\n"
+                            "【场景描述】\n%s%s%s\n"
+                            "【8 阶段重建流程】\n"
+                            "1. 分析：拆解组件层级（宏观→中观→微观），识别材质（PBR术语）、比例、灯光\n"
+                            "2. 评估：复杂度（simple/moderate/complex），写质量契约\n"
+                            "3. 规格：组件树（Group→Mesh）、材质参数、灯光、pivot、动画锚点\n"
+                            "4. Blockout：基础几何体（立方体/球体/圆柱），比例和轮廓正确\n"
+                            "5. Structure：结构细节（接缝、倒角、紧固件），拓扑正确\n"
+                            "6. Form：形体细化（曲面、拉伸、位移），形体准确\n"
+                            "7. Material：PBR 材质（MeshStandardMaterial，程序化贴图），材质匹配\n"
+                            "8. Lighting + Interaction：灯光（环境光+方向光+补光），相机动画\n"
+                            "【技术要求】\n"
+                            "· Three.js r160（CDN 单文件，无 addons）\n"
+                            "· 分辨率：1920x1080，30fps，10 秒（300 帧）\n"
+                            "· 程序化几何体（不依赖外部模型）\n"
+                            "· 确定性：所有几何体由参数算出，不用随机数\n"
+                            "· 暴露 window.render(t) 函数（t=帧号→画面）\n"
+                            "· 自包含 HTML，内联 CSS/JS\n"
+                            "· 只输出 HTML 代码，不要解释"
+                            % (scene_desc[:500], ref_hint, threejs_ref)
+                        )
                     out = self.llm.chat(build_messages(
                         anim_prompt, "Three.js 脚本", ""))
                     self.ledger.record("gen:%s" % aid,
@@ -843,6 +871,61 @@ class Workbench:
         # 清理帧
         import shutil
         shutil.rmtree(frames_dir, ignore_errors=True)
+
+    def publish(self, body):
+        """一键发布到 TikTok/YouTube Shorts（借鉴 MoneyPrinterTurbo）。"""
+        ep_id = body.get("episode") or self.current
+        ep = self.episodes.get(ep_id)
+        if not ep:
+            return 400, {"error": "集不存在"}
+        merged = ep.artifacts.get("merged")
+        if not merged or not os.path.exists(merged.content):
+            return 400, {"error": "融合片未生成或文件不存在"}
+        platform = body.get("platform", "tiktok")
+        title = body.get("title") or ep.title
+        # 生成发布元数据
+        meta = ep.artifacts.get("meta")
+        desc = meta.content if meta else title
+        tags = ""
+        if meta:
+            lines = meta.content.split("\n")
+            tags = [l for l in lines if l.strip().startswith("#")][:10]
+        # 模拟发布（实际需接入 Upload-Post API）
+        result = {
+            "platform": platform,
+            "title": title,
+            "description": desc[:200],
+            "tags": tags,
+            "video": merged.content,
+            "status": "ready",
+            "note": "发布元数据已生成——接入 Upload-Post API 即可自动发布"
+        }
+        self.log.append("发布准备：%s → %s" % (ep_id, platform))
+        self._save()
+        return 200, result
+
+    def batch_generate(self, body):
+        """批量生成（借鉴 MoneyPrinterTurbo）——一次生成多集。"""
+        season_name = body.get("season") or self.current_season()
+        count = int(body.get("count") or 1)
+        base_title = body.get("base_title") or "批量生成"
+        results = []
+        for i in range(count):
+            ep_id = "EP%02d" % (len(self.episodes) + 1)
+            title = "%s · 第%d集" % (base_title, i + 1)
+            ep = self._build_episode_empty(ep_id, title,
+                                         self.project_tree["series"])
+            self.episodes[ep_id] = ep
+            self.project_tree["seasons"].append({
+            "name": season_name, "episodes": [
+                {"id": ep_id, "title": title,
+                 "stage": "批量新建 · 待确认"}
+            ]})
+            results.append({"id": ep_id, "title": title, "stage": "新建"})
+        self.current = results[-1]["id"] if results else self.current
+        self.log.append("批量生成：%d 集" % count)
+        self._save()
+        return 200, {"generated": results, "count": count}
 
     def rename_episode(self, body):
         ep_id = body.get("id")
@@ -1380,7 +1463,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path not in ("/api/action", "/api/qc"):
+        if self.path not in ("/api/action", "/api/qc", "/api/publish", "/api/batch"):
             self._send(404, {"error": "not found"})
             return
         length = int(self.headers.get("Content-Length", 0))
@@ -1391,6 +1474,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/qc":
             code, payload = self.bench.do_qc(body)
+        elif self.path == "/api/publish":
+            code, payload = self.bench.publish(body)
+        elif self.path == "/api/batch":
+            code, payload = self.bench.batch_generate(body)
         else:
             code, payload = self.bench.do_action(body)
         self._send(code, payload)
