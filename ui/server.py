@@ -631,13 +631,13 @@ class Workbench:
             deps = spec[3]
             if not all(d in ep.artifacts for d in deps):
                 continue  # 依赖未齐，等上游确认
-            self._generate_artifact(aid)
+            self._generate_artifact(aid, body)
             self.log.append("生成下一步：%s" % aid)
             self._save()
             return 200, self.state()
         return 409, {"error": "没有可生成的下一步——全部工件已齐或上游未确认"}
 
-    def _generate_artifact(self, aid):
+    def _generate_artifact(self, aid, body=None):
         ep = self.episode
         spec = next(s for s in SEED if s[0] == aid)
         _, name, kind, deps, ver, _ = spec
@@ -732,22 +732,32 @@ class Workbench:
                             content = "（Blender 渲染失败：%s）" % err
                             note = "「%s」Blender 渲染失败——查看日志后重试。" % name
                 else:
-                    # === 方案 B：Three.js 浏览器渲染（快速） ===
+                    # === 方案 B：Three.js 浏览器渲染（img2threejs 方法论） ===
+                    ref_img = body.get("reference_image") if body else None
+                    ref_hint = ""
+                    if ref_img and os.path.exists(ref_img):
+                        ref_hint = "\n【参考图】%s（AI 需分析此图的结构、材质、比例）" % ref_img
                     anim_prompt = (
-                        "你是 Three.js 前端工程师。写一个自包含 HTML 文件，"
-                        "程序化生成 3D 动画场景。\n"
-                        "【场景描述】\n%s\n"
+                        "你是 Three.js 3D 重建专家，遵循 img2threejs 8 阶段重建方法论。\n"
+                        "【场景描述】\n%s%s\n"
+                        "【8 阶段重建流程】\n"
+                        "1. 分析：拆解组件层级（宏观→中观→微观），识别材质（PBR术语）、比例、灯光\n"
+                        "2. 评估：复杂度（simple/moderate/complex），写质量契约\n"
+                        "3. 规格：组件树（Group→Mesh）、材质参数、灯光、pivot、动画锚点\n"
+                        "4. Blockout：基础几何体（立方体/球体/圆柱），比例和轮廓正确\n"
+                        "5. Structure：结构细节（接缝、倒角、紧固件），拓扑正确\n"
+                        "6. Form：形体细化（曲面、拉伸、位移），形体准确\n"
+                        "7. Material：PBR 材质（MeshStandardMaterial，程序化贴图），材质匹配\n"
+                        "8. Lighting + Interaction：灯光（环境光+方向光+补光），相机动画\n"
                         "【技术要求】\n"
                         "· Three.js r160（CDN 单文件，无 addons）\n"
-                        "· 分辨率：1920x1080，30fps\n"
-                        "· 时长：10 秒（300 帧）\n"
+                        "· 分辨率：1920x1080，30fps，10 秒（300 帧）\n"
                         "· 程序化几何体（不依赖外部模型）\n"
-                        "· 材质用 MeshStandardMaterial（程序化贴图）\n"
-                        "· 灯光：环境光 + 方向光\n"
-                        "· 相机动画用 requestAnimationFrame（确定性）\n"
+                        "· 确定性：所有几何体由参数算出，不用随机数\n"
                         "· 暴露 window.render(t) 函数（t=帧号→画面）\n"
+                        "· 自包含 HTML，内联 CSS/JS\n"
                         "· 只输出 HTML 代码，不要解释"
-                        % scene_desc[:500]
+                        % (scene_desc[:500], ref_hint)
                     )
                     out = self.llm.chat(build_messages(
                         anim_prompt, "Three.js 脚本", ""))
