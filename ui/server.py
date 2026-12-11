@@ -784,6 +784,10 @@ class Workbench:
                             "· 确定性：所有几何体由参数算出，不用随机数\n"
                             "· 暴露 window.render(t) 函数（t=帧号→画面）\n"
                             "· 自包含 HTML，内联 CSS/JS\n"
+                            "· 相机动画用 GSAP timeline（确定性时间线编排）\n"
+                            "· 程序化纹理用 simplex-noise（地形/云层/水波）\n"
+                            "· 物理模拟用 Matter.js（碰撞/弹跳/布料）\n"
+                            "· 引入库（CDN）：three.js r160 + gsap + simplex-noise + matter-js\n"
                             "· 只输出 HTML 代码，不要解释"
                             % (scene_desc[:500], ref_hint, threejs_ref)
                         )
@@ -820,7 +824,46 @@ class Workbench:
                 content = "（动画生成异常：%s）" % str(e)[:100]
                 note = "「%s」异常——请重试。" % name
         elif kind == "bgm":
-            content = "候选曲目调研 · 待 AI 扫描（Pixabay 免费曲）"
+            # bgm 阶段：Tone.js 程序化 BGM 生成（借鉴 Tone.js）
+            scene_desc = ep.artifacts.get("script")
+            scene_desc = scene_desc.content if scene_desc else up[:300]
+            bgm_prompt = (
+                "你是音乐制作人。用 Tone.js 写一段程序化背景音乐 HTML。\n"
+                "【场景情绪】\n%s\n"
+                "【技术要求】\n"
+                "· Tone.js CDN 单文件引入\n"
+                "· Tone.Transport 管理 BPM 和时间轴\n"
+                "· Tone.PolySynth + Tone.Synth 合成器和弦\n"
+                "· Tone.Reverb + Tone.FeedbackDelay 效果器\n"
+                "· Tone.Loop 循环播放\n"
+                "· 情绪匹配场景（紧张/温馨/史诗/悬疑）\n"
+                "· 暴露 window.renderMusic(t) 函数（t=秒→音频状态）\n"
+                "· 自包含 HTML，内联 CSS/JS\n"
+                "· 只输出 HTML 代码，不要解释"
+                % scene_desc[:300]
+            )
+            try:
+                out = self.llm.chat(build_messages(
+                    bgm_prompt, "Tone.js BGM", ""))
+                self.ledger.record("gen:%s" % aid,
+                                  out["prompt_chars"],
+                                  out["completion_chars"], out["cost"], True)
+                html_code = out["text"]
+                if not html_code.strip() or "<html" not in html_code.lower():
+                    content = "（LLM 未返回有效 HTML，请直接手工编辑）"
+                    note = "「%s」Tone.js BGM 生成失败。" % name
+                else:
+                    html_path = os.path.join(WORK, "bgm_%s.html" % aid)
+                    with open(html_path, "w", encoding="utf-8") as f:
+                        f.write(html_code)
+                    content = html_path
+                    note = "「%s」Tone.js BGM 已生成——浏览器打开试听。" % name
+            except (LLMConfigError, LLMCallError) as e:
+                content = "（云端 AI 暂不可用，请直接手工编辑）"
+                note = "「%s」LLM 调用失败：%s" % (name, str(e)[:60])
+            except Exception as e:
+                content = "（BGM 生成异常：%s）" % str(e)[:100]
+                note = "「%s」异常——请重试。" % name
         art = Artifact(aid, name, kind, deps, content, "v1")
         art.status = DRAFT
         art.history = []
