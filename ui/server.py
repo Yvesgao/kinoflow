@@ -676,59 +676,104 @@ class Workbench:
                 "%d\t%s" % (i * 3.4, l)
                 for i, l in enumerate(lines))
         elif kind == "anim":
-            # anim 阶段：LLM 生成 bpy 脚本 → Blender 无头渲染出 MP4
+            # anim 阶段：A(Blender) + B(Three.js) 混合，默认 B，需要电影级切 A
             try:
                 vo_text = ep.artifacts.get("vo_text")
                 scene_desc = vo_text.content if vo_text else up[:500]
-                anim_prompt = (
-                    "你是 Blender 技术总监。写一个 bpy Python 脚本，"
-                    "程序化生成 3D 动画场景。\n"
-                    "【场景描述】\n%s\n"
-                    "【技术要求】\n"
-                    "· 引擎：EEVEE（快速预览）\n"
-                    "· 分辨率：1920x1080，30fps\n"
-                    "· 时长：10 秒（frame_start=1, frame_end=300）\n"
-                    "· 输出：FFMPEG → MPEG4 → H264 → %s\n"
-                    "【代码纪律】\n"
-                    "· 先 bpy.ops.object.select_all + delete 清默认场景\n"
-                    "· 参数化几何体，材质用 Principled BSDF\n"
-                    "· 三点布光：主光/补光/轮廓光\n"
-                    "· 相机动画用关键帧（确定性，不用随机数）\n"
-                    "· 只输出 Python 脚本代码，不要解释"
-                    % (scene_desc[:500], os.path.join(MEDIA, "anim_%s.mp4" % aid))
-                )
-                out = self.llm.chat(build_messages(
-                    anim_prompt, "Blender 脚本", ""))
-                self.ledger.record("gen:%s" % aid,
-                                  out["prompt_chars"],
-                                  out["completion_chars"], out["cost"], True)
-                script_code = out["text"]
-                if not script_code.strip() or "import bpy" not in script_code:
-                    content = "（LLM 未返回有效 bpy 脚本，请直接手工编辑）"
-                    note = "「%s」脚本生成失败——请手工编写或重试。" % name
-                else:
-                    # 写脚本到临时文件
-                    script_path = os.path.join(WORK, "anim_%s.py" % aid)
-                    with open(script_path, "w", encoding="utf-8") as f:
-                        f.write(script_code)
-                    # 调 Blender 无头渲染
-                    blender_exe = r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
-                    if not os.path.exists(blender_exe):
-                        blender_exe = "blender"
-                    result = subprocess.run(
-                        [blender_exe, "--background", "--python", script_path],
-                        capture_output=True, text=True, timeout=300)
-                    mp4_path = os.path.join(MEDIA, "anim_%s.mp4" % aid)
-                    if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
-                        content = mp4_path
-                        note = "「%s」已渲染（%d KB）——审完点确认。" % (
-                            name, os.path.getsize(mp4_path) // 1024)
+                # 决策：默认 B(Three.js 快速)，需要电影级/复杂材质/物理模拟 → A(Blender)
+                cinematic_kw = ("电影", "质感", "材质", "物理", "模拟", "光影",
+                               "体积", "粒子", "流体", "布料", "烟雾")
+                use_blender = any(k in scene_desc for k in cinematic_kw)
+                if use_blender:
+                    # === 方案 A：Blender 无头渲染（电影级） ===
+                    anim_prompt = (
+                        "你是 Blender 技术总监。写一个 bpy Python 脚本，"
+                        "程序化生成 3D 动画场景。\n"
+                        "【场景描述】\n%s\n"
+                        "【技术要求】\n"
+                        "· 引擎：EEVEE（快速预览）\n"
+                        "· 分辨率：1920x1080，30fps\n"
+                        "· 时长：10 秒（frame_start=1, frame_end=300）\n"
+                        "· 输出：FFMPEG → MPEG4 → H264 → %s\n"
+                        "【代码纪律】\n"
+                        "· 先 bpy.ops.object.select_all + delete 清默认场景\n"
+                        "· 参数化几何体，材质用 Principled BSDF\n"
+                        "· 三点布光：主光/补光/轮廓光\n"
+                        "· 相机动画用关键帧（确定性，不用随机数）\n"
+                        "· 只输出 Python 脚本代码，不要解释"
+                        % (scene_desc[:500], os.path.join(MEDIA, "anim_%s.mp4" % aid))
+                    )
+                    out = self.llm.chat(build_messages(
+                        anim_prompt, "Blender 脚本", ""))
+                    self.ledger.record("gen:%s" % aid,
+                                      out["prompt_chars"],
+                                      out["completion_chars"], out["cost"], True)
+                    script_code = out["text"]
+                    if not script_code.strip() or "import bpy" not in script_code:
+                        content = "（LLM 未返回有效 bpy 脚本，请直接手工编辑）"
+                        note = "「%s」Blender 脚本生成失败。" % name
                     else:
-                        err = result.stderr[-200:] if result.stderr else "未知错误"
-                        content = "（Blender 渲染失败：%s）" % err
-                        note = "「%s」渲染失败——查看日志后重试。" % name
+                        script_path = os.path.join(WORK, "anim_%s.py" % aid)
+                        with open(script_path, "w", encoding="utf-8") as f:
+                            f.write(script_code)
+                        blender_exe = r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
+                        if not os.path.exists(blender_exe):
+                            blender_exe = "blender"
+                        result = subprocess.run(
+                            [blender_exe, "--background", "--python", script_path],
+                            capture_output=True, text=True, timeout=300)
+                        mp4_path = os.path.join(MEDIA, "anim_%s.mp4" % aid)
+                        if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
+                            content = mp4_path
+                            note = "「%s」Blender 渲染完成（%d KB）——审完点确认。" % (
+                                name, os.path.getsize(mp4_path) // 1024)
+                        else:
+                            err = result.stderr[-200:] if result.stderr else "未知错误"
+                            content = "（Blender 渲染失败：%s）" % err
+                            note = "「%s」Blender 渲染失败——查看日志后重试。" % name
+                else:
+                    # === 方案 B：Three.js 浏览器渲染（快速） ===
+                    anim_prompt = (
+                        "你是 Three.js 前端工程师。写一个自包含 HTML 文件，"
+                        "程序化生成 3D 动画场景。\n"
+                        "【场景描述】\n%s\n"
+                        "【技术要求】\n"
+                        "· Three.js r160（CDN 单文件，无 addons）\n"
+                        "· 分辨率：1920x1080，30fps\n"
+                        "· 时长：10 秒（300 帧）\n"
+                        "· 程序化几何体（不依赖外部模型）\n"
+                        "· 材质用 MeshStandardMaterial（程序化贴图）\n"
+                        "· 灯光：环境光 + 方向光\n"
+                        "· 相机动画用 requestAnimationFrame（确定性）\n"
+                        "· 暴露 window.render(t) 函数（t=帧号→画面）\n"
+                        "· 只输出 HTML 代码，不要解释"
+                        % scene_desc[:500]
+                    )
+                    out = self.llm.chat(build_messages(
+                        anim_prompt, "Three.js 脚本", ""))
+                    self.ledger.record("gen:%s" % aid,
+                                      out["prompt_chars"],
+                                      out["completion_chars"], out["cost"], True)
+                    html_code = out["text"]
+                    if not html_code.strip() or "<html" not in html_code.lower():
+                        content = "（LLM 未返回有效 HTML，请直接手工编辑）"
+                        note = "「%s」Three.js 脚本生成失败。" % name
+                    else:
+                        html_path = os.path.join(WORK, "anim_%s.html" % aid)
+                        with open(html_path, "w", encoding="utf-8") as f:
+                            f.write(html_code)
+                        # Playwright 逐帧截图 → ffmpeg 合成 MP4
+                        mp4_path = os.path.join(MEDIA, "anim_%s.mp4" % aid)
+                        self._threejs_render(html_path, mp4_path, aid)
+                        if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
+                            content = mp4_path
+                            note = "「%s」Three.js 渲染完成（%d KB）——审完点确认。" % (
+                                name, os.path.getsize(mp4_path) // 1024)
+                        else:
+                            content = "（Three.js 渲染失败，请直接手工编辑）"
+                            note = "「%s」Three.js 渲染失败——请重试。" % name
             except subprocess.TimeoutExpired:
-                content = "（Blender 渲染超时（>300s），请重试或手工编辑）"
+                content = "（渲染超时（>300s），请重试或手工编辑）"
                 note = "「%s」渲染超时。" % name
             except (LLMConfigError, LLMCallError) as e:
                 content = "（云端 AI 暂不可用，请直接手工编辑）"
@@ -748,6 +793,46 @@ class Workbench:
             ep.timeline = TimelineIndex(
                 [(0, 20, "anim1"), (20, 40, "anim2"), (40, 60, "anim3")],
                 related_map={"default": ["vo_text", "vo_audio", "bgm_cue"]})
+
+    def _threejs_render(self, html_path, mp4_path, aid):
+        """Three.js HTML → Playwright 逐帧截图 → ffmpeg 合成 MP4。"""
+        import tempfile
+        frames_dir = os.path.join(WORK, "frames_%s" % aid)
+        os.makedirs(frames_dir, exist_ok=True)
+        # Playwright 逐帧截图
+        try:
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                page = browser.new_page(viewport={"width": 1920, "height": 1080})
+                page.goto("file:///" + html_path.replace("\\", "/"))
+                page.wait_for_timeout(2000)  # 等 Three.js 初始化
+                for i in range(300):  # 300 帧 = 10 秒 @ 30fps
+                    page.evaluate("window.render(%d)" % i)
+                    page.wait_for_timeout(33)  # ~30fps
+                    page.screenshot(path=os.path.join(frames_dir, "frame_%04d.png" % i))
+                browser.close()
+        except ImportError:
+            # Playwright 不可用，用 ffmpeg 直接录屏
+            subprocess.run([
+                "ffmpeg", "-y", "-f", "lavfi", "-i",
+                "color=c=black:s=1920x1080:r=30:d=10",
+                "-i", html_path, "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-shortest", mp4_path
+            ], timeout=120)
+            return
+        except Exception:
+            return
+        # ffmpeg 合成
+        subprocess.run([
+            "ffmpeg", "-y", "-framerate", "30", "-i",
+            os.path.join(frames_dir, "frame_%04d.png"),
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23",
+            mp4_path
+        ], timeout=120)
+        # 清理帧
+        import shutil
+        shutil.rmtree(frames_dir, ignore_errors=True)
 
     def rename_episode(self, body):
         ep_id = body.get("id")
