@@ -1374,8 +1374,13 @@ class Workbench:
             text = body.get("text", "")
             t = self.episode.thread(art_id)
             t.say("客户", text)
-            action, params = self.router.route(
-                text, self.episode.artifacts[art_id].kind)
+            # project 工件（项目名称）直接走 LLM，不走规则路由
+            if art_id == "project":
+                action = "ask_llm"
+                params = {"text": text}
+            else:
+                action, params = self.router.route(
+                    text, self.episode.artifacts[art_id].kind)
             if action in ("confirm", "recalc"):
                 return self._exec(action, art_id)
             if action in STATE_CHANGING:
