@@ -99,12 +99,14 @@ class LLMAdapter:
     def is_configured(self):
         return bool(self.base_url and self.api_key and self.model)
 
-    def chat(self, messages, temperature=0.7, max_tokens=800):
+    def chat(self, messages, temperature=0.7, max_tokens=4000):
         """OpenAI 兼容 /chat/completions。返回 {text, thinking, prompt_chars,
         completion_chars, cost}；失败抛 LLMConfigError / LLMCallError。
 
         实测天翼模型会间歇返回空 content——自动重试最多 3 次；
         思考型模型（xing 系）的 reasoning_content 单独提取返回。
+        思考型模型 reasoning_content 消耗大量 token，max_tokens 默认 4000。
+        content 过短（<50 字）且有 reasoning_content 时拼接正文。
         """
         if not self.is_configured():
             raise LLMConfigError(
