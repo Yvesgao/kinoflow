@@ -1293,7 +1293,7 @@ render(0);
             arts_by_id[a.id]["versions"] = [
                 {"version": v["version"], "ts": v["ts"],
                  "status": v["status"],
-                 "content": v["content"] if a.kind in ("text", "meta", "anim", "ae") else "",
+                 "content": v["content"] if a.kind in ("text", "meta", "anim", "ae", "bgm") else "",
                  "word_count": count_chars(v["content"])
                  if a.kind in ("text", "meta") and v["content"] else 0}
                 for v in a.versions]
