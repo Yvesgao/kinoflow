@@ -788,65 +788,44 @@ class Workbench:
                         content = "STOCK:%s" % keywords
                         note = "「%s」素材关键词已生成——前端匹配 Pexels/Pixabay。" % name
                     else:
-                        # === 方案 B：Three.js 浏览器渲染（img2threejs + threejs.cc 方法论） ===
-                        ref_img = body.get("reference_image") if body else None
-                        ref_hint = ""
-                        if ref_img and os.path.exists(ref_img):
-                            ref_hint = "\n【参考图】%s（AI 需分析此图的结构、材质、比例）" % ref_img
-                        threejs_ref = (
-                            "\n【参考案例】threejs.cc（1218 个 Three.js 案例库）——"
-                            "生成前参考类似案例的代码模式：程序化几何体、"
-                            "PBR 材质、灯光方案、运镜写法"
+                        # === 方案 B：Three.js（LLM 生成短描述 + 服务端套模板） ===
+                        # 思考型模型无法生成长 HTML，改为生成短场景描述（100-200字）
+                        scene_prompt = (
+                            "你是 3D 场景设计师。基于口播稿写一段简短的场景描述，"
+                            "用于 Three.js 程序化生成 3D 动画。\n"
+                            "【口播稿】\n%s\n"
+                            "【输出格式】100-200 字，包含：\n"
+                            "· 主要几何体（球体/立方体/圆柱/圆环等）\n"
+                            "· 材质颜色（十六进制）\n"
+                            "· 运镜方式（推近/环绕/固定）\n"
+                            "· 灯光氛围（暖色/冷色/高对比）\n"
+                            "只输出场景描述，不要解释。" % scene_desc[:300]
                         )
-                        anim_prompt = (
-                            "你是 Three.js 3D 重建专家，遵循 img2threejs 8 阶段重建方法论。\n"
-                            "【场景描述】\n%s%s%s\n"
-                            "【8 阶段重建流程】\n"
-                            "1. 分析：拆解组件层级（宏观→中观→微观），识别材质（PBR术语）、比例、灯光\n"
-                            "2. 评估：复杂度（simple/moderate/complex），写质量契约\n"
-                            "3. 规格：组件树（Group→Mesh）、材质参数、灯光、pivot、动画锚点\n"
-                            "4. Blockout：基础几何体（立方体/球体/圆柱），比例和轮廓正确\n"
-                            "5. Structure：结构细节（接缝、倒角、紧固件），拓扑正确\n"
-                            "6. Form：形体细化（曲面、拉伸、位移），形体准确\n"
-                            "7. Material：PBR 材质（MeshStandardMaterial，程序化贴图），材质匹配\n"
-                            "8. Lighting + Interaction：灯光（环境光+方向光+补光），相机动画\n"
-                            "【技术要求】\n"
-                            "· Three.js r160（CDN 单文件，无 addons）\n"
-                            "· 分辨率：1920x1080，30fps，10 秒（300 帧）\n"
-                            "· 程序化几何体（不依赖外部模型）\n"
-                            "· 确定性：所有几何体由参数算出，不用随机数\n"
-                            "· 暴露 window.render(t) 函数（t=帧号→画面）\n"
-                            "· 自包含 HTML，内联 CSS/JS\n"
-                            "· 相机动画用 GSAP timeline（确定性时间线编排）\n"
-                            "· 程序化纹理用 simplex-noise（地形/云层/水波）\n"
-                            "· 物理模拟用 Matter.js（碰撞/弹跳/布料）\n"
-                            "· 引入库（CDN）：three.js r160 + gsap + simplex-noise + matter-js\n"
-                            "· 只输出 HTML 代码，不要解释"
-                            % (scene_desc[:500], ref_hint, threejs_ref)
-                        )
-                    out = self.llm.chat(build_messages(
-                        anim_prompt, "Three.js 脚本", ""))
-                    self.ledger.record("gen:%s" % aid,
-                                      out["prompt_chars"],
-                                      out["completion_chars"], out["cost"], True)
-                    html_code = out["text"]
-                    if not html_code.strip() or "<html" not in html_code.lower():
-                        content = "（LLM 未返回有效 HTML，请直接手工编辑）"
-                        note = "「%s」Three.js 脚本生成失败。" % name
-                    else:
-                        html_path = os.path.join(WORK, "anim_%s.html" % aid)
-                        with open(html_path, "w", encoding="utf-8") as f:
-                            f.write(html_code)
-                        # Playwright 逐帧截图 → ffmpeg 合成 MP4
-                        mp4_path = os.path.join(MEDIA, "anim_%s.mp4" % aid)
-                        self._threejs_render(html_path, mp4_path, aid)
-                        if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
-                            content = mp4_path
-                            note = "「%s」Three.js 渲染完成（%d KB）——审完点确认。" % (
-                                name, os.path.getsize(mp4_path) // 1024)
+                        out = self.llm.chat(build_messages(
+                            scene_prompt, "场景描述", ""))
+                        self.ledger.record("gen:%s" % aid,
+                                          out["prompt_chars"],
+                                          out["completion_chars"], out["cost"], True)
+                        scene_desc_short = out["text"].strip()
+                        if not scene_desc_short or len(scene_desc_short) < 20:
+                            content = "（LLM 未返回有效场景描述，请直接手工编辑）"
+                            note = "「%s」场景描述生成失败。" % name
                         else:
-                            content = "（Three.js 渲染失败，请直接手工编辑）"
-                            note = "「%s」Three.js 渲染失败——请重试。" % name
+                            # 服务端套 Three.js HTML 模板
+                            html_code = self._threejs_template(scene_desc_short, aid)
+                            html_path = os.path.join(WORK, "anim_%s.html" % aid)
+                            with open(html_path, "w", encoding="utf-8") as f:
+                                f.write(html_code)
+                            # Playwright 逐帧截图 → ffmpeg 合成 MP4
+                            mp4_path = os.path.join(MEDIA, "anim_%s.mp4" % aid)
+                            self._threejs_render(html_path, mp4_path, aid)
+                            if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
+                                content = mp4_path
+                                note = "「%s」Three.js 渲染完成（%d KB）——审完点确认。" % (
+                                    name, os.path.getsize(mp4_path) // 1024)
+                            else:
+                                content = html_path
+                                note = "「%s」Three.js HTML 已生成，渲染失败——浏览器打开预览。" % name
             except subprocess.TimeoutExpired:
                 content = "（渲染超时（>300s），请重试或手工编辑）"
                 note = "「%s」渲染超时。" % name
@@ -955,6 +934,86 @@ class Workbench:
             ep.timeline = TimelineIndex(
                 [(0, 20, "anim1"), (20, 40, "anim2"), (40, 60, "anim3")],
                 related_map={"default": ["vo_text", "vo_audio", "bgm_cue"]})
+
+    def _threejs_template(self, scene_desc, aid):
+        """根据场景描述生成 Three.js HTML 模板。
+        解析描述中的几何体/颜色/运镜/灯光，生成程序化 3D 场景。"""
+        # 解析场景描述中的关键词
+        import re
+        desc = scene_desc.lower()
+        # 几何体
+        shapes = []
+        if '球' in desc or 'sphere' in desc: shapes.append('sphere')
+        if '立方' in desc or 'box' in desc or 'cube' in desc: shapes.append('box')
+        if '圆柱' in desc or 'cylinder' in desc: shapes.append('cylinder')
+        if '圆环' in desc or 'torus' in desc: shapes.append('torus')
+        if not shapes: shapes = ['sphere', 'box']
+        # 颜色
+        colors = re.findall(r'#([0-9a-f]{6})', scene_desc, re.I)
+        if not colors:
+            colors = ['e94560', '1a1a2e', '0f3460', '16213e', '533483']
+        # 运镜
+        if '推近' in desc or 'dolly' in desc or 'zoom' in desc:
+            cam_move = 'dolly'
+        elif '环绕' in desc or 'orbit' in desc:
+            cam_move = 'orbit'
+        else:
+            cam_move = 'static'
+        # 灯光
+        if '暖' in desc or 'warm' in desc:
+            light_color = 0xffaa44
+        elif '冷' in desc or 'cold' in desc:
+            light_color = 0x4488ff
+        else:
+            light_color = 0xffffff
+
+        shapes_js = ',\n'.join(
+            '      new THREE.%s({radius:1, widthSegments:32, heightSegments:16})' % s.capitalize()
+            if s == 'sphere' else
+            '      new THREE.%s({size:2})' % s.capitalize()
+            for s in shapes[:3])
+        colors_js = ',\n'.join('        0x%s' % c for c in colors[:3])
+
+        return '''<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>%s</title>
+<style>body{margin:0;overflow:hidden;background:#1a1a2e}canvas{display:block}</style>
+</head><body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script>
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(60,1920/1080,0.1,100);
+camera.position.set(0,2,5);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(1920,1080);
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.AmbientLight(0x404040,2));
+const dirLight=new THREE.DirectionalLight(%s,1.5);
+dirLight.position.set(5,10,7);
+scene.add(dirLight);
+const dirLight2=new THREE.DirectionalLight(0x8888ff,0.5);
+dirLight2.position.set(-5,5,-5);
+scene.add(dirLight2);
+const geometry=new THREE.BufferGeometry();
+const positions=[];
+%s
+geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+const material=new THREE.MeshStandardMaterial({color:0x%s,roughness:0.4,metalness:0.3});
+const mesh=new THREE.Mesh(geometry,material);
+scene.add(mesh);
+function render(t){
+  const time=t/30;
+  mesh.rotation.y=time*0.5;
+  mesh.rotation.x=Math.sin(time)*0.2;
+  if('%s'==='dolly'){camera.position.z=5-Math.min(time*0.1,2);}
+  if('%s'==='orbit'){const a=time*0.3;camera.position.x=Math.sin(a)*5;camera.position.z=Math.cos(a)*5;}
+  camera.lookAt(0,0,0);
+  renderer.render(scene,camera);
+}
+window.render=render;
+render(0);
+</script>
+</body></html>''' % (aid, hex(light_color)[2:], shapes_js, colors[0], cam_move, cam_move)
 
     def _threejs_render(self, html_path, mp4_path, aid):
         """Three.js HTML → Playwright 逐帧截图 → ffmpeg 合成 MP4。"""
