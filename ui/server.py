@@ -1018,9 +1018,12 @@ class Workbench:
                 mp4_path = os.path.join(MEDIA, "merged_%s.mp4" % aid)
                 try:
                     result = subprocess.run(
-                        [self._find_ffmpeg(), "-y", "-i", vo_art.content,
+                        [self._find_ffmpeg(), "-y",
+                         "-f", "lavfi", "-i", "color=c=black:s=1920x1080:r=30:d=30",
+                         "-i", vo_art.content,
                          "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                         "-t", "30", mp4_path],
+                         "-c:a", "aac", "-b:a", "128k",
+                         "-shortest", mp4_path],
                         capture_output=True, text=True, timeout=120)
                     if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
                         content = mp4_path
@@ -1028,10 +1031,10 @@ class Workbench:
                             name, os.path.getsize(mp4_path) // 1024)
                     else:
                         content = vo_art.content
-                        note = "「%s」ffmpeg 合成失败，暂用口播音 MP3——安装 ffmpeg 后重新生成。" % name
+                        note = "「%s」ffmpeg 合成失败，暂用口播音 MP3。" % name
                 except FileNotFoundError:
                     content = vo_art.content
-                    note = "「%s」ffmpeg 未安装，暂用口播音 MP3——安装 ffmpeg 后重新生成。" % name
+                    note = "「%s」ffmpeg 未安装，暂用口播音 MP3。" % name
                 except Exception as e:
                     content = vo_art.content
                     note = "「%s」合成异常：%s——暂用口播音 MP3。" % (name, str(e)[:60])
