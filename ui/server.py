@@ -689,12 +689,17 @@ class Workbench:
             raw_text = ep.artifacts["vo_text"].content
             # 去掉【停顿0.3s】【画面：xxx】等标记，只留朗读文字
             tts_text = re.sub(r'【[^】]*】', '', raw_text).strip()
-            r = TTSGenerator().run({"text": tts_text,
-                                    "voice": "云健", "out_dir": MEDIA})
-            if r.ok:
-                content = r.output["path"]
-            else:
-                note = "语音合成失败：%s。先手工审稿，合成环境修好再试。" % r.error
+            try:
+                r = TTSGenerator().run({"text": tts_text,
+                                        "voice": "云健", "out_dir": MEDIA})
+                if r.ok:
+                    content = r.output["path"]
+                else:
+                    note = "语音合成失败：%s。先手工审稿，合成环境修好再试。" % r.error
+                    self.log.append("TTS 失败：%s" % r.error)
+            except Exception as e:
+                note = "语音合成异常：%s" % str(e)[:100]
+                self.log.append("TTS 异常：%s" % str(e)[:100])
         elif kind == "subs":
             import re
             raw_lines = ep.artifacts["vo_text"].content.split("\n")
