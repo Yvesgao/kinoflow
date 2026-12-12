@@ -659,6 +659,25 @@ class Workbench:
             return 200, self.state()
         return 409, {"error": "没有可生成的下一步——全部工件已齐或上游未确认"}
 
+    @staticmethod
+    def _find_ffmpeg():
+        """搜 ffmpeg 位置：PATH → 常见安装路径。"""
+        import shutil
+        exe = shutil.which("ffmpeg")
+        if exe:
+            return exe
+        candidates = [
+            r"C:\Program Files\Wondershare\万兴恢复专家会员版win\ffmpeg.exe",
+            r"C:\ffmpeg\bin\ffmpeg.exe",
+            r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
+            r"C:\Program Files (x86)\ffmpeg\bin\ffmpeg.exe",
+            "/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg",
+        ]
+        for c in candidates:
+            if os.path.isfile(c):
+                return c
+        return "ffmpeg"  # 找不到时原样返回，让 subprocess 报 FileNotFoundError
+
     def _generate_artifact(self, aid, body=None):
         ep = self.episode
         spec = next(s for s in SEED if s[0] == aid)
@@ -999,7 +1018,7 @@ class Workbench:
                 mp4_path = os.path.join(MEDIA, "merged_%s.mp4" % aid)
                 try:
                     result = subprocess.run(
-                        ["ffmpeg", "-y", "-i", vo_art.content,
+                        [self._find_ffmpeg(), "-y", "-i", vo_art.content,
                          "-c:v", "libx264", "-pix_fmt", "yuv420p",
                          "-t", "30", mp4_path],
                         capture_output=True, text=True, timeout=120)
@@ -1131,7 +1150,7 @@ render(0);
         except ImportError:
             # Playwright 不可用，用 ffmpeg 直接录屏
             subprocess.run([
-                "ffmpeg", "-y", "-f", "lavfi", "-i",
+                self._find_ffmpeg(), "-y", "-f", "lavfi", "-i",
                 "color=c=black:s=1920x1080:r=30:d=10",
                 "-i", html_path, "-c:v", "libx264", "-pix_fmt", "yuv420p",
                 "-shortest", mp4_path
@@ -1141,7 +1160,7 @@ render(0);
             return
         # ffmpeg 合成
         subprocess.run([
-            "ffmpeg", "-y", "-framerate", "30", "-i",
+            self._find_ffmpeg(), "-y", "-framerate", "30", "-i",
             os.path.join(frames_dir, "frame_%04d.png"),
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23",
             mp4_path
