@@ -1,51 +1,117 @@
 # KinoFlow
 
-参数化、可审计的中文视频制作流水线工作台。
+交互式 AI 视频制作工作台——从项目名称到可发布成片，每一步可编辑、可确认、可回退。
 
-把"讲清楚一件事"的短视频，从一句话选题做到可发布成片。内核是确定性的 Python CLI，上层是十阶段流水线工作台，最外层是下载即用的桌面应用。差异化不在生成能力，而在**把实测门槛变成可执行、可审计、可视化的硬约束**。
+不是"一句话出片"的黑盒，而是**把视频制作拆成可审计的工件链**：每个阶段独立生成、独立确认、独立版本管理，客户在每一步都能介入修改。
 
-> **当前状态：P0 定界完成，骨架阶段。实现代码尚未写入。**
-> 决策依据见 [DECISIONS.md](DECISIONS.md)。
+## 当前状态
 
-## 设计要点
+✅ **可运行**——Python HTTP 服务 + 浏览器工作台，已集成多方案动画生成、AE 自动化、Tone.js 程序化配乐。
 
-- **八条质量门槛**：字数换算后才能配音、响度归一到 -16 LUFS、素材逐段验图、逐秒质检 P0 清零才可发布等，全部落成代码 gate，不靠提示词遵循。
-- **配乐是独立阶段**：候选评估 → 抓取 → 逐秒 RMS 信号分析 → 硬起点卡位 → ducking 混音 → 成片实测，六步都有工具与面板。
-- **可序列化中间表示**：Timeline IR 描述什么素材在哪一帧、什么参数，可 diff、可断点续跑、可进 CI。
-- **泛化四层解耦**：换题材只改 profile，换素材只换 provider，换后端只改 compiler，换质量只调阈值。
-- **决策可追溯**：每次供应商/风格/回退选择写入 decision log，附备选与理由。
+## 工作流程
 
-## 目录结构
+```
+首页多对话（DeepSeek 式）→ 聊出选题 → 一键建档
+  → 项目名称（确认）
+  → 脚本（LLM 编剧，去 AI 味 + 精确到秒分镜）
+  → 口播稿（TTS 友好，拆短句 + 标停顿）
+  → 配音（edge-tts 真实合成）
+  → 字幕（按配音时长自动对齐）
+  → 动画段 1-3（三档方案，自动判断）
+  → AE 合成（after-effects-automation JSON 配置）
+  → BGM（Tone.js 程序化配乐）
+  → 融合片（FFmpeg 合成）
+  → 头图 + 标题描述
+```
 
-| 目录 | 用途 | 阶段 |
+每个工件有**独立版本链 + 独立 AI 对话线程 + 确认门**——上游确认后下游才生成，改上游自动失效下游。
+
+## 动画段三档方案
+
+| 方案 | 触发条件 | 技术 | 适合 |
+|---|---|---|---|
+| **A**（Blender） | 场景含电影/质感/材质/物理/光影关键词 | bpy 脚本 → `blender --background` 渲染 MP4 | 电影级画质、复杂材质、物理模拟 |
+| **B**（Three.js） | 默认 | img2threejs 8 阶段方法论 + threejs.cc 参考 → HTML → Playwright 逐帧截图 → ffmpeg | 程序化几何、快速迭代、交互预览 |
+| **C**（素材库） | 场景含快速/素材/图库关键词 | LLM 生成英文搜索关键词 → Pexels/Pixabay 匹配 | 快速出片、素材拼接 |
+
+方案 B 集成：**GSAP**（相机动画 timeline 编排）+ **simplex-noise**（程序化纹理）+ **Matter.js**（物理模拟）。
+
+## 集成生态
+
+| 集成项 | 来源 | 用途 |
 |---|---|---|
-| `schemas/` | Timeline IR、脚本、素材、质检报告的 JSON Schema | P2 |
-| `core/` | IR 定义、gate 引擎、成本账本、检查点 | P2 |
-| `tools/` | 统一 CLI 与脚本（scriptlab / audio / bgm / qc / vo） | P1 |
-| `backends/` | FFmpeg（默认）、Remotion（可选）、MoviePy | P1–P2 |
-| `pipelines/` | 十阶段流水线 YAML | P2 |
-| `profiles/` | 题材与版式预设 | P1 |
-| `ui/` | 本地 Web 工作台原型 | P3 |
-| `desktop/` | Tauri 2 桌面壳（Windows） | P4 |
-| `examples/` | 虚构题材示例片（零第三方素材） | P5 |
-| `docs/` | 使用文档与配方说明 | P5 |
-| `tests/` | 单测与端到端验证 | P1 起 |
+| 专业提示词 | [drama-skills](https://github.com/zenstory-ai/drama-skills) (5.6K⭐) + [space-video-script](https://github.com/spacezephyr/creator-buddy) (2.1K⭐) | 选题/脚本/口播稿/分镜各阶段专业提示词 |
+| img2threejs 方法论 | [img2threejs](https://github.com/img2threejs/img2threejs) (18.7K⭐) | 8 阶段重建流程（分析→评估→规格→Blockout→Structure→Form→Material→Lighting） |
+| threejs.cc 案例库 | [threejs.cc](https://threejs.cc) | 1218 个 Three.js 案例，AI 生成代码时参考 |
+| Blender 无头渲染 | [Blender](https://www.blender.org) 5.3 + [mcp-for-blender](https://github.com/ahujasid/blender-mcp) (36K⭐) | 电影级 3D 渲染 |
+| AE 自动化 | [after-effects-automation](https://github.com/jhd3197/after-effects-automation) (66⭐) | JSON 配置驱动 AE 程序化出片 |
+| Tone.js 配乐 | [Tone.js](https://tonejs.github.io) (15K⭐) | 程序化 BGM（Transport + PolySynth + Reverb） |
+| GSAP 动画 | [GSAP](https://gsap.com) | 相机动画 timeline 编排 |
+| MoneyPrinterTurbo 借鉴 | [MPT](https://github.com/harry0703/MoneyPrinterTurbo) (148K⭐) | 素材库匹配 + 批量生成 + 一键发布 |
 
 ## 快速开始
 
-尚未实现。P1 完成后将提供：
-
 ```bash
-pip install -e .
-vf init --workspace <path>      # 立项，采集参数
-vf script --draft <file>        # 字数/时长实测
-vf audio --in <voice>           # 静音修剪 + 响度归一
-vf bgm --analyze <track>        # 逐秒 RMS，找硬起卡点
-vf qc --in <video> --mode full  # 逐秒质检，出 P0/P1/P2 报告
+# 安装依赖
+pip install -r requirements.txt
+
+# 启动工作台
+python ui/server.py
+
+# 打开浏览器
+# http://127.0.0.1:8765
 ```
+
+### 前置依赖
+
+| 依赖 | 必需 | 用途 |
+|---|---|---|
+| Python 3.10+ | ✅ | 后端服务 |
+| FFmpeg | ✅ | 视频合成 |
+| edge-tts | ✅ | 语音合成（pip install edge-tts） |
+| Blender 5.3+ | 可选 | 动画方案 A（电影级渲染） |
+| Playwright | 可选 | 动画方案 B（Three.js 逐帧截图） |
+| after-effects-automation | 可选 | AE 合成阶段 |
+| Node.js 18+ | 可选 | GSAP/Tone.js/simplex-noise CDN |
+
+## 架构
+
+```
+kinoflow/
+├── ui/
+│   ├── server.py          # HTTP 服务 + 工件内核 + 工具链接线
+│   └── workbench.html     # 浏览器工作台（多对话 + 工件浏览器 + 确认门）
+├── core/
+│   ├── artifact.py        # 工件模型（版本链 + 确认状态 + 对话线程）
+│   └── llm.py             # LLM 调用封装（天翼/OpenAI/本地）
+├── tools/
+│   ├── tts.py             # edge-tts 语音合成
+│   └── qc.py              # 质检
+├── .work/                 # 运行时状态（project.json + media/）
+└── examples/              # 虚构题材示例
+```
+
+### 工件内核
+
+每个工件（artifact）有：
+- **版本链**：每次修改存为新版本，可回退到任意历史版本
+- **确认门**：上游确认后下游才生成，改上游自动失效下游
+- **AI 对话线程**：每个工件有独立对话，可单独提要求
+- **依赖图**：script → vo_text → vo_audio → subs → anim → ae → bgm → merged
+
+### API
+
+| 端点 | 方法 | 用途 |
+|---|---|---|
+| `/api/state` | GET | 当前工作台状态 |
+| `/api/action` | POST | 建档/确认/生成下一步/对话/保存 |
+| `/api/tts` | POST | 语音合成 |
+| `/api/qc` | POST | 质检 |
+| `/api/publish` | POST | 发布准备（TikTok/YouTube） |
+| `/api/batch` | POST | 批量生成多集 |
 
 ## 许可证
 
 Apache-2.0。详见 [LICENSE](LICENSE)。
 
-依赖边界：Remotion 以 npm 依赖引用，不 bundled、不修改源码；本仓库不包含任何 Pixabay 音频文件、AI 生成素材或客户文案。第三方素材仅以 URL、脚本与参数形式记录。
+第三方素材仅以 URL、脚本与参数形式记录，不包含任何 Pixabay 音频文件、AI 生成素材或客户文案。
