@@ -1,0 +1,7 @@
+# KinoFlow 依赖清单
+# 必需：edge-tts（语音合成）
+edge-tts>=6.1
+
+# 可选：Playwright（动画方案 B，Three.js 逐帧截图）
+# 安装后还需运行：npx playwright install chromium
+playwright>=1.40
