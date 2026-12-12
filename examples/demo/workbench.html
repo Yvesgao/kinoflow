@@ -246,6 +246,7 @@
   .mgr-ep{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:4px;font-size:12px}
   .mgr-ep .t{flex:1}
   .mgr-ep button{padding:2px 8px;font-size:11px}
+  .mgr-ep .st{font-size:10px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -443,6 +444,7 @@ const STAGES=[
   {id:'S2',name:'口播稿',items:['vo_text']},
   {id:'S3',name:'口播音 / 字幕',items:['vo_audio','subs']},
   {id:'S4',name:'动画分段',items:['anim1','anim2','anim3']},
+  {id:'S4.5',name:'AE 合成',items:['ae']},
   {id:'S5',name:'配乐',items:['bgm_catalog','bgm_cue','bgm_mix']},
   {id:'S6',name:'融合',items:['merged']},
   {id:'S7',name:'封面发稿',items:['cover','meta']}
@@ -515,7 +517,7 @@ function typewrite(el,text,speed,onDone){
   },speed||16);
 }
 async function refresh(){
-  S=await api('/api/state?episode='+encodeURIComponent(S&&S.project?S.project.current:'EP01'));
+  S=await api('/api/state?episode='+encodeURIComponent(S&&S.project?S.project.current:''));
   // 切集后默认工件可能未生成 → 自动切到当前集第一个工件
   if(!art(selArtifact)){
     const first=(S.artifacts||[])[0];
@@ -913,7 +915,7 @@ function renderChat(){
     el.appendChild(e);
   });
   el.scrollTop=el.scrollHeight;
-  document.getElementById('chatCtx').textContent='💬 与「'+art(selArtifact).name+'」（'+selVersion+'）的 AI 对话 · 一一对应';
+  document.getElementById('chatCtx').textContent='💬 与「'+(selArtifact?art(selArtifact).name:'未选择')+'」（'+selVersion+'）的 AI 对话 · 一一对应';
 }
 function renderChips(){
   const el=document.getElementById('chips');el.innerHTML='';
@@ -1022,8 +1024,12 @@ function renderInspector(){
   }
   if(a.kind==='subs'){
     h+='<div class="panel"><h4>字幕逐条编辑 · 跟随配音时序</h4>';
-    [['0.0','人身上都有一团火'],['3.4','生下来就烧'],['6.1','有人烧了一辈子，还是一根火柴'],['9.8','而有些人，能把这团火烧穿天顶']].forEach(r=>{
-      h+='<div class="subs-row"><input value="'+r[0]+'"><input value="'+r[1]+'"><input value="'+(parseFloat(r[0])+2.6).toFixed(1)+'"></div>';});
+    var subs=(v.content||'').split('\n').filter(l=>l.trim());
+    if(subs.length===0){subs=[['0','（空）']];}
+    subs.forEach(line=>{
+      var parts=line.split('\t');
+      var t=parts[0]||'0', txt=parts[1]||'';
+      h+='<div class="subs-row"><input value="'+t+'"><input value="'+txt+'"><input value="'+(parseFloat(t)+2.6).toFixed(1)+'"></div>';});
     h+='<div class="btnrow"><button class="primary" onclick="saveSubs()">保存字幕</button><button onclick="retimeSubs()">按配音重排</button></div></div>';
   }
   if(a.kind==='anim'){
@@ -1031,7 +1037,7 @@ function renderInspector(){
       +'<div class="progress"><div id="playBar"></div></div>'
       +'<div class="btnrow"><button class="primary" id="playBtn" onclick="togglePlay(\''+a.name+'\')">播放</button>'
       +'<button onclick="regenAnim(\''+k+'\')">重新生成这段</button></div>'
-      +'<label>修改提示词（也可在左侧对 AI 说）</label><textarea class="ta" id="animPrompt" style="min-height:48px">暗黑幻想，火星自人物掌心升起，缓慢推镜，冷暖对撞</textarea>'
+      +'<label>修改提示词（也可在左侧对 AI 说）</label><textarea class="ta" id="animPrompt" style="min-height:48px">'+(v.content||a.name)+'</textarea>'
       +'<label>风格</label><select style="width:100%"><option>暗黑幻想 / 2.5D plate</option><option>水墨</option><option>写实纪录片</option></select>'
       +'<label>运镜</label><select style="width:100%"><option>缓慢推近</option><option>环绕</option><option>固定</option></select></div>';
   }
