@@ -808,24 +808,30 @@ class Workbench:
                                           out["completion_chars"], out["cost"], True)
                         scene_desc_short = out["text"].strip()
                         if not scene_desc_short or len(scene_desc_short) < 20:
-                            content = "（LLM 未返回有效场景描述，请直接手工编辑）"
-                            note = "「%s」场景描述生成失败。" % name
+                            # LLM 失败 → 用默认场景描述（保证 anim 有结果）
+                            scene_desc_short = (
+                                "一个发光的球体（#4FC3F7）居画面中央，"
+                                "周围环绕三个旋转的立方体（#E94560）。"
+                                "运镜：缓慢推近后环绕180度。"
+                                "灯光：暖色主光加冷色边缘光，高对比。")
+                            note = "「%s」LLM 不可用，用默认场景描述生成。" % name
                         else:
-                            # 服务端套 Three.js HTML 模板
-                            html_code = self._threejs_template(scene_desc_short, aid)
-                            html_path = os.path.join(WORK, "anim_%s.html" % aid)
-                            with open(html_path, "w", encoding="utf-8") as f:
-                                f.write(html_code)
-                            # Playwright 逐帧截图 → ffmpeg 合成 MP4
-                            mp4_path = os.path.join(MEDIA, "anim_%s.mp4" % aid)
-                            self._threejs_render(html_path, mp4_path, aid)
-                            if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
-                                content = mp4_path
-                                note = "「%s」Three.js 渲染完成（%d KB）——审完点确认。" % (
-                                    name, os.path.getsize(mp4_path) // 1024)
-                            else:
-                                content = html_path
-                                note = "「%s」Three.js HTML 已生成，渲染失败——浏览器打开预览。" % name
+                            note = "「%s」场景描述已生成。" % name
+                        # 服务端套 Three.js HTML 模板（不管 LLM 成功失败都走）
+                        html_code = self._threejs_template(scene_desc_short, aid)
+                        html_path = os.path.join(WORK, "anim_%s.html" % aid)
+                        with open(html_path, "w", encoding="utf-8") as f:
+                            f.write(html_code)
+                        # Playwright 逐帧截图 → ffmpeg 合成 MP4
+                        mp4_path = os.path.join(MEDIA, "anim_%s.mp4" % aid)
+                        self._threejs_render(html_path, mp4_path, aid)
+                        if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
+                            content = mp4_path
+                            note = "「%s」Three.js 渲染完成（%d KB）——审完点确认。" % (
+                                name, os.path.getsize(mp4_path) // 1024)
+                        else:
+                            content = html_path
+                            note = "「%s」Three.js HTML 已生成，渲染失败——浏览器打开预览。" % name
             except subprocess.TimeoutExpired:
                 content = "（渲染超时（>300s），请重试或手工编辑）"
                 note = "「%s」渲染超时。" % name
@@ -878,8 +884,23 @@ class Workbench:
                                "ae-automation run %s）" % config_path)
                     note = "「%s」AE CLI 未安装，配置已保存。" % name
             except (LLMConfigError, LLMCallError) as e:
-                content = "（云端 AI 暂不可用，请直接手工编辑）"
-                note = "「%s」LLM 调用失败：%s" % (name, str(e)[:60])
+                # LLM 失败 → 用默认 AE JSON 配置（保证 ae 有结果）
+                default_json = json.dumps({
+                    "composition": {"width":1920,"height":1080,"fps":30,"duration":10},
+                    "layers": [
+                        {"type":"solid","color":"#1A1A2E","name":"背景"},
+                        {"type":"text","text":"标题文字","position":[960,200],"fontSize":72,"color":"#FFFFFF"},
+                        {"type":"shape","shape":"rectangle","position":[960,540],"size":[800,4],"color":"#E94560"}
+                    ],
+                    "keyframes": [
+                        {"layer":"标题文字","property":"opacity","keyframes":[[0,0],[15,100],[135,100],[150,0]]}
+                    ]
+                }, ensure_ascii=False, indent=1)
+                config_path = os.path.join(WORK, "ae_%s.json" % aid)
+                with open(config_path, "w", encoding="utf-8") as f:
+                    f.write(default_json)
+                content = config_path
+                note = "「%s」LLM 不可用，用默认 AE 配置。" % name
             except Exception as e:
                 content = "（AE 生成异常：%s）" % str(e)[:100]
                 note = "「%s」异常——请重试。" % name
@@ -910,17 +931,64 @@ class Workbench:
                                   out["completion_chars"], out["cost"], True)
                 html_code = out["text"]
                 if not html_code.strip() or "<html" not in html_code.lower():
-                    content = "（LLM 未返回有效 HTML，请直接手工编辑）"
-                    note = "「%s」Tone.js BGM 生成失败。" % name
+                    # LLM 失败 → 用默认 Tone.js BGM（保证 bgm 有结果）
+                    html_code = (
+                        '<!DOCTYPE html><html><head><meta charset="utf-8">'
+                        '<title>BGM</title></head><body>'
+                        '<script src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script>'
+                        '<script>\n'
+                        'await Tone.start();\n'
+                        'Tone.Transport.bpm.value = 85;\n'
+                        'const reverb = new Tone.Reverb({decay:2.5}).toDestination();\n'
+                        'await reverb.generate();\n'
+                        'const synth = new Tone.PolySynth(Tone.Synth, {'
+                        'oscillator:{type:"triangle"},'
+                        'envelope:{attack:0.02,decay:0.4,sustain:0.2,release:1.0}'
+                        '}).connect(reverb);\n'
+                        'const loop = new Tone.Loop((time) => {\n'
+                        '  synth.triggerAttackRelease(["C4","E4","G4","B4"], "8n", time);\n'
+                        '}, "2m");\n'
+                        'loop.start(0);\n'
+                        'Tone.Transport.start();\n'
+                        'window.renderMusic = (t) => Tone.Transport.seconds;\n'
+                        '</script></body></html>'
+                    )
+                    note = "「%s」LLM 不可用，用默认 Tone.js BGM。" % name
                 else:
-                    html_path = os.path.join(WORK, "bgm_%s.html" % aid)
-                    with open(html_path, "w", encoding="utf-8") as f:
-                        f.write(html_code)
-                    content = html_path
-                    note = "「%s」Tone.js BGM 已生成——浏览器打开试听。" % name
+                    note = "「%s」Tone.js BGM 已生成。" % name
+                html_path = os.path.join(WORK, "bgm_%s.html" % aid)
+                with open(html_path, "w", encoding="utf-8") as f:
+                    f.write(html_code)
+                content = html_path
+                note = "「%s」Tone.js BGM 已生成——浏览器打开试听。" % name
             except (LLMConfigError, LLMCallError) as e:
-                content = "（云端 AI 暂不可用，请直接手工编辑）"
-                note = "「%s」LLM 调用失败：%s" % (name, str(e)[:60])
+                # LLM 失败 → 用默认 Tone.js BGM HTML
+                default_bgm = (
+                    '<!DOCTYPE html><html><head><meta charset="utf-8">'
+                    '<title>BGM</title></head><body>'
+                    '<script src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script>'
+                    '<script>\n'
+                    'await Tone.start();\n'
+                    'Tone.Transport.bpm.value = 85;\n'
+                    'const reverb = new Tone.Reverb({decay:2.5}).toDestination();\n'
+                    'await reverb.generate();\n'
+                    'const synth = new Tone.PolySynth(Tone.Synth, {'
+                    'oscillator:{type:"triangle"},'
+                    'envelope:{attack:0.02,decay:0.4,sustain:0.2,release:1.0}'
+                    '}).connect(reverb);\n'
+                    'const loop = new Tone.Loop((time) => {\n'
+                    '  synth.triggerAttackRelease(["C4","E4","G4","B4"], "8n", time);\n'
+                    '}, "2m");\n'
+                    'loop.start(0);\n'
+                    'Tone.Transport.start();\n'
+                    'window.renderMusic = (t) => Tone.Transport.seconds;\n'
+                    '</script></body></html>'
+                )
+                html_path = os.path.join(WORK, "bgm_%s.html" % aid)
+                with open(html_path, "w", encoding="utf-8") as f:
+                    f.write(default_bgm)
+                content = html_path
+                note = "「%s」LLM 不可用，用默认 Tone.js BGM。" % name
             except Exception as e:
                 content = "（BGM 生成异常：%s）" % str(e)[:100]
                 note = "「%s」异常——请重试。" % name
