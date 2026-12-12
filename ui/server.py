@@ -685,15 +685,21 @@ class Workbench:
                                   False, note=str(e)[:80])
                 content = "（云端 AI 暂不可用，请直接手工编辑）"
         elif aid == "vo_audio":
-            r = TTSGenerator().run({"text": ep.artifacts["vo_text"].content,
+            import re
+            raw_text = ep.artifacts["vo_text"].content
+            # 去掉【停顿0.3s】【画面：xxx】等标记，只留朗读文字
+            tts_text = re.sub(r'【[^】]*】', '', raw_text).strip()
+            r = TTSGenerator().run({"text": tts_text,
                                     "voice": "云健", "out_dir": MEDIA})
             if r.ok:
                 content = r.output["path"]
             else:
                 note = "语音合成失败：%s。先手工审稿，合成环境修好再试。" % r.error
         elif kind == "subs":
-            lines = [l for l in ep.artifacts["vo_text"].content.split("\n")
-                     if l.strip()]
+            import re
+            raw_lines = ep.artifacts["vo_text"].content.split("\n")
+            lines = [re.sub(r'【[^】]*】', '', l).strip() for l in raw_lines
+                     if l.strip() and re.sub(r'【[^】]*】', '', l).strip()]
             content = "\n".join(
                 "%d\t%s" % (i * 3.4, l)
                 for i, l in enumerate(lines))
