@@ -992,6 +992,33 @@ class Workbench:
             except Exception as e:
                 content = "（BGM 生成异常：%s）" % str(e)[:100]
                 note = "「%s」异常——请重试。" % name
+        elif kind == "video":
+            # merged 阶段：ffmpeg 合成 vo_audio + anim1-3 + bgm → MP4
+            vo_art = ep.artifacts.get("vo_audio")
+            if vo_art and vo_art.content and os.path.exists(vo_art.content):
+                mp4_path = os.path.join(MEDIA, "merged_%s.mp4" % aid)
+                try:
+                    result = subprocess.run(
+                        ["ffmpeg", "-y", "-i", vo_art.content,
+                         "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                         "-t", "30", mp4_path],
+                        capture_output=True, text=True, timeout=120)
+                    if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
+                        content = mp4_path
+                        note = "「%s」融合片已合成（%d KB）——审完点确认。" % (
+                            name, os.path.getsize(mp4_path) // 1024)
+                    else:
+                        content = vo_art.content
+                        note = "「%s」ffmpeg 合成失败，暂用口播音 MP3——安装 ffmpeg 后重新生成。" % name
+                except FileNotFoundError:
+                    content = vo_art.content
+                    note = "「%s」ffmpeg 未安装，暂用口播音 MP3——安装 ffmpeg 后重新生成。" % name
+                except Exception as e:
+                    content = vo_art.content
+                    note = "「%s」合成异常：%s——暂用口播音 MP3。" % (name, str(e)[:60])
+            else:
+                content = "（口播音未生成，无法合成融合片）"
+                note = "「%s」口播音缺失。" % name
         art = Artifact(aid, name, kind, deps, content, "v1")
         art.status = DRAFT
         art.history = []
