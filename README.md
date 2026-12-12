@@ -51,28 +51,31 @@
 
 ## 快速开始
 
+### Windows（推荐）
+
+1. 下载本项目（或 git clone）
+2. **双击 `install.bat`**——自动检测并安装 Python 依赖、FFmpeg
+3. **双击 `start.bat`**——启动服务
+4. 浏览器打开 http://127.0.0.1:8765
+
+### 手动安装
+
 ```bash
-# 安装依赖
 pip install -r requirements.txt
-
-# 启动工作台
 python ui/server.py
-
-# 打开浏览器
-# http://127.0.0.1:8765
+# 浏览器打开 http://127.0.0.1:8765
 ```
 
 ### 前置依赖
 
-| 依赖 | 必需 | 用途 |
+| 依赖 | 必需 | 说明 |
 |---|---|---|
-| Python 3.10+ | ✅ | 后端服务 |
-| FFmpeg | ✅ | 视频合成 |
-| edge-tts | ✅ | 语音合成（pip install edge-tts） |
-| Blender 5.3+ | 可选 | 动画方案 A（电影级渲染） |
-| Playwright | 可选 | 动画方案 B（Three.js 逐帧截图） |
-| after-effects-automation | 可选 | AE 合成阶段 |
-| Node.js 18+ | 可选 | GSAP/Tone.js/simplex-noise CDN |
+| Python 3.10+ | ✅ | install.bat 自动检测 |
+| FFmpeg | ✅ | install.bat 自动检测/安装 |
+| edge-tts | ✅ | pip 自动安装 |
+| Playwright | 可选 | 动画方案 B（Three.js 逐帧截图），`npx playwright install chromium` |
+| Blender 5.3+ | 可选 | 动画方案 A（电影级渲染），手动安装 |
+| after-effects-automation | 可选 | AE 合成阶段，`pip install after-effects-automation` |
 
 ## 架构
 
