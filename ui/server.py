@@ -1020,7 +1020,9 @@ class Workbench:
     def batch_generate(self, body):
         """批量生成（借鉴 MoneyPrinterTurbo）——一次生成多集。"""
         season_name = body.get("season") or self.current_season()
-        count = int(body.get("count") or 1)
+        count = int(body.get("count") or 0)
+        if count <= 0:
+            return 400, {"error": "count 必须大于 0"}
         base_title = body.get("base_title") or "批量生成"
         results = []
         for i in range(count):
@@ -1053,6 +1055,23 @@ class Workbench:
         self.log.append("集改名：%s → %s" % (ep_id, title))
         self._save()
         return 200, self.state()
+
+    def _do_tts(self, body):
+        """POST /api/tts — 直接语音合成（不走工件流程）。"""
+        text = (body.get("text") or "").strip()
+        voice = body.get("voice") or "zh-CN-YunxiNeural"
+        if not text:
+            return 400, {"error": "text 不能为空"}
+        try:
+            from tools.tts import TTSGenerator
+            r = TTSGenerator().run({"text": text, "voice": voice, "out_dir": MEDIA})
+            if r.ok:
+                return 200, {"path": r.output["path"], "size": r.output["size"]}
+            return 500, {"error": "语音合成失败：%s" % r.error}
+        except ImportError:
+            return 500, {"error": "edge-tts 未安装：pip install edge-tts"}
+        except Exception as e:
+            return 500, {"error": "语音合成异常：%s" % str(e)[:100]}
 
     def delete_episode(self, body):
         ep_id = body.get("id")
@@ -1345,6 +1364,9 @@ class Workbench:
         if kind == "rename_series":
             return self.rename_series(body)
 
+        if kind is None:
+            return 400, {"error": "缺少 type 参数"}
+
         if art_id is None or art_id not in self.episode.artifacts:
             return 400, {"error": "未知工件：%s" % art_id}
 
@@ -1576,7 +1598,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path not in ("/api/action", "/api/qc", "/api/publish", "/api/batch"):
+        if self.path not in ("/api/action", "/api/qc", "/api/publish", "/api/batch", "/api/tts"):
             self._send(404, {"error": "not found"})
             return
         length = int(self.headers.get("Content-Length", 0))
@@ -1591,6 +1613,8 @@ class Handler(BaseHTTPRequestHandler):
             code, payload = self.bench.publish(body)
         elif self.path == "/api/batch":
             code, payload = self.bench.batch_generate(body)
+        elif self.path == "/api/tts":
+            code, payload = self._do_tts(body)
         else:
             code, payload = self.bench.do_action(body)
         self._send(code, payload)
