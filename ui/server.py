@@ -50,11 +50,12 @@ SEED = [
     ("anim1", "动画段 1", "anim", ["vo_text"], "v4", ""),
     ("anim2", "动画段 2", "anim", ["vo_text"], "v4", ""),
     ("anim3", "动画段 3", "anim", ["vo_text"], "v3", ""),
+    ("ae", "AE 合成", "ae", ["script"], "v1", ""),
     ("bgm_catalog", "候选曲目", "bgm", ["script"], "v2", ""),
     ("bgm_cue", "卡点对齐", "bgm", ["bgm_catalog"], "v2", ""),
     ("bgm_mix", "混音曲线", "bgm", ["bgm_cue"], "v2", ""),
     ("merged", "融合片", "video",
-     ["vo_audio", "subs", "anim1", "anim2", "anim3", "bgm_mix"], "v3", ""),
+     ["vo_audio", "subs", "anim1", "anim2", "anim3", "ae", "bgm_mix"], "v3", ""),
     ("cover", "头图", "cover", ["merged"], "v2", ""),
     ("meta", "标题与描述", "meta", ["merged"], "v2", ""),
 ]
@@ -152,6 +153,27 @@ STAGE_PROMPTS = {
         "· 视觉可行性（哪些画面适合 AI 生成，哪些难）\n"
         "· 风险提示（敏感话题、事实核查点）\n"
         "要求纯中文，不夹杂英文，不客套。"
+    ),
+    "ae": (
+        "你是 After Effects 自动化专家。写一个 after-effects-automation "
+        "JSON 配置文件，驱动 AE 程序化生成视频合成。\n"
+        "【脚本内容】\n%s\n"
+        "【JSON 结构】\n"
+        "{\n"
+        "  \"composition\": {\"width\":1920,\"height\":1080,\"fps\":30,\"duration\":10},\n"
+        "  \"layers\": [\n"
+        "    {\"type\":\"solid\",\"color\":\"#1A1A2E\",\"name\":\"背景\"},\n"
+        "    {\"type\":\"text\",\"text\":\"标题文字\",\"position\":[960,200],\"fontSize\":72,\"color\":\"#FFFFFF\"},\n"
+        "    {\"type\":\"shape\",\"shape\":\"rectangle\",\"position\":[960,540],\"size\":[800,4],\"color\":\"#E94560\"}\n"
+        "  ],\n"
+        "  \"keyframes\": [\n"
+        "    {\"layer\":\"标题文字\",\"property\":\"opacity\",\"keyframes\":[[0,0],[15,100],[135,100],[150,0]]}\n"
+        "  ],\n"
+        "  \"effects\": [\n"
+        "    {\"layer\":\"标题文字\",\"effect\":\"glow\",\"params\":{\"threshold\":50,\"radius\":15}}\n"
+        "  ]\n"
+        "}\n"
+        "【要求】只输出 JSON，不要解释、不要 markdown 代码块标记。"
     ),
 }
 
@@ -618,7 +640,7 @@ class Workbench:
 
     # ---- 逐步生成：按依赖链生成下一个工件 ----
     STEP_ORDER = ["script", "vo_text", "vo_audio", "subs",
-                  "anim1", "anim2", "anim3", "bgm_catalog", "bgm_cue",
+                  "anim1", "anim2", "anim3", "ae", "bgm_catalog", "bgm_cue",
                   "bgm_mix", "merged", "cover", "meta"]
 
     def advance_step(self, body):
@@ -822,6 +844,54 @@ class Workbench:
                 note = "「%s」LLM 调用失败：%s" % (name, str(e)[:60])
             except Exception as e:
                 content = "（动画生成异常：%s）" % str(e)[:100]
+                note = "「%s」异常——请重试。" % name
+        elif kind == "ae":
+            # ae 阶段：LLM 生成 after-effects-automation JSON 配置 → 调 AE 渲染
+            script_art = ep.artifacts.get("script")
+            script_desc = script_art.content if script_art else up[:500]
+            ae_prompt = STAGE_PROMPTS["ae"] % script_desc[:500]
+            try:
+                out = self.llm.chat(build_messages(
+                    ae_prompt, "AE 配置", ""))
+                self.ledger.record("gen:%s" % aid,
+                                  out["prompt_chars"],
+                                  out["completion_chars"], out["cost"], True)
+                json_text = out["text"].strip()
+                # 去掉可能的 markdown 代码块标记
+                if json_text.startswith("```"):
+                    json_text = json_text.split("\n", 1)[1] if "\n" in json_text else json_text
+                    if json_text.endswith("```"):
+                        json_text = json_text[:-3]
+                    json_text = json_text.strip()
+                config_path = os.path.join(WORK, "ae_%s.json" % aid)
+                with open(config_path, "w", encoding="utf-8") as f:
+                    f.write(json_text)
+                # 尝试调 after-effects-automation CLI
+                mp4_path = os.path.join(MEDIA, "ae_%s.mp4" % aid)
+                ae_cli = "ae-automation"
+                try:
+                    result = subprocess.run(
+                        [ae_cli, "run", config_path],
+                        capture_output=True, text=True, timeout=600)
+                    if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
+                        content = mp4_path
+                        note = "「%s」AE 渲染完成（%d KB）——审完点确认。" % (
+                            name, os.path.getsize(mp4_path) // 1024)
+                    else:
+                        content = ("（AE 渲染未产出 MP4——JSON 配置已生成，"
+                                   "请在 AE 中手动运行：ae-automation run %s）" % config_path)
+                        note = "「%s」AE 渲染未产出，配置已保存。" % name
+                except FileNotFoundError:
+                    content = ("（after-effects-automation 未安装——"
+                               "JSON 配置已生成，安装后运行："
+                               "pip install after-effects-automation && "
+                               "ae-automation run %s）" % config_path)
+                    note = "「%s」AE CLI 未安装，配置已保存。" % name
+            except (LLMConfigError, LLMCallError) as e:
+                content = "（云端 AI 暂不可用，请直接手工编辑）"
+                note = "「%s」LLM 调用失败：%s" % (name, str(e)[:60])
+            except Exception as e:
+                content = "（AE 生成异常：%s）" % str(e)[:100]
                 note = "「%s」异常——请重试。" % name
         elif kind == "bgm":
             # bgm 阶段：Tone.js 程序化 BGM 生成（借鉴 Tone.js）
