@@ -1614,7 +1614,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/batch":
             code, payload = self.bench.batch_generate(body)
         elif self.path == "/api/tts":
-            code, payload = self._do_tts(body)
+            code, payload = self.bench._do_tts(body)
         else:
             code, payload = self.bench.do_action(body)
         self._send(code, payload)
