@@ -99,14 +99,15 @@ class LLMAdapter:
     def is_configured(self):
         return bool(self.base_url and self.api_key and self.model)
 
-    def chat(self, messages, temperature=0.7, max_tokens=4000):
+    def chat(self, messages, temperature=0.7, max_tokens=8000):
         """OpenAI 兼容 /chat/completions。返回 {text, thinking, prompt_chars,
         completion_chars, cost}；失败抛 LLMConfigError / LLMCallError。
 
-        实测天翼模型会间歇返回空 content——自动重试最多 3 次；
-        思考型模型（xing 系）的 reasoning_content 单独提取返回。
-        思考型模型 reasoning_content 消耗大量 token，max_tokens 默认 4000。
-        content 过短（<50 字）且有 reasoning_content 时拼接正文。
+        思考型模型（xing 系）reasoning_content 消耗大量 token：
+        · max_tokens 默认 8000（reasoning 可能占 6000+）
+        · 重试 5 次（思考型模型间歇返回空 content 是常态）
+        · content < 50 字视为截断（reasoning 吃光 token），重试
+        · 5 次全失败则抛 LLMCallError，绝不返回空
         """
         if not self.is_configured():
             raise LLMConfigError(
@@ -123,28 +124,28 @@ class LLMAdapter:
 
         text = ""
         thinking = ""
-        data = None
         last_err = None
-        for attempt in range(3):
+        for attempt in range(5):
             req = urllib.request.Request(url, data=body, method="POST")
             req.add_header("Content-Type", "application/json")
             req.add_header("Authorization", "Bearer " + self.api_key)
             try:
-                with urllib.request.urlopen(req, timeout=120) as resp:
+                with urllib.request.urlopen(req, timeout=180) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                 msg = data["choices"][0]["message"]
                 text = (msg.get("content") or "").strip()
                 thinking = ((msg.get("reasoning_content") or
                              msg.get("reasoning") or "")).strip()
-                if text:
-                    break  # 有正文即成功
-                last_err = "返回空 content"
+                # content 太短（<50字）= reasoning 吃光 token，截断
+                if len(text) >= 50:
+                    break  # 有足够正文即成功
+                last_err = "content 仅 %d 字（reasoning 截断）" % len(text)
             except urllib.error.HTTPError as e:
                 last_err = "HTTP %d：%s" % (
                     e.code, e.read().decode("utf-8", "replace")[:200])
                 if e.code in (429, 500, 502, 503):
                     import time
-                    time.sleep(1.5 * (attempt + 1))  # 限流/服务端错误退避
+                    time.sleep(2.0 * (attempt + 1))  # 限流/服务端错误退避
                     continue
                 raise LLMCallError(last_err)
             except urllib.error.URLError as e:
@@ -152,9 +153,10 @@ class LLMAdapter:
             except (KeyError, IndexError):
                 raise LLMCallError("响应格式异常：%s" % str(data)[:200])
             import time
-            time.sleep(1.2 * (attempt + 1))
-        if not text:
-            raise LLMCallError("三次调用均无正文（%s）" % last_err)
+            time.sleep(2.0 * (attempt + 1))
+        if len(text) < 50:
+            raise LLMCallError(
+                "五次调用均无有效正文（%s）" % last_err)
 
         prompt_chars = sum(len(m.get("content", "")) for m in messages)
         cost = round(prompt_chars / 1000.0 * 0.3 +  # 粗估输入
